@@ -1,85 +1,37 @@
-# Ficha OP II — publicar a extensão no GitHub Pages
+# Atualizar a Ficha OP II para v0.1.14 no GitHub
 
-Este projeto inclui a publicação **automática** com GitHub Actions. Depois da primeira configuração, cada `git push` na branch `main` executa os testes e atualiza o mesmo endereço público da extensão.
+Repositório: https://github.com/Cerolazkto/Fichas-OP-II
 
-## Primeira publicação (Windows / VS Code)
+## Antes de substituir os arquivos
 
-1. Antes de instalar a versão online, abra a versão antiga e clique em **Exportar JSON**. O armazenamento de `localhost` não é automaticamente transferido para o endereço `github.io`.
-2. Entre em https://github.com/new e crie um repositório **público**. Não marque as opções de criar README ou `.gitignore`, pois estes arquivos já estão no projeto.
-3. Extraia este ZIP, abra **a pasta interna do projeto** no VS Code e execute os comandos abaixo no terminal. Troque `USUARIO` e `REPOSITORIO` pelos dados verdadeiros do GitHub:
+1. Abra sua extensão atual, exporte um backup **JSON de todas as fichas** e guarde fora do repositório.
+2. Localize no Windows a pasta do repositório que contém `.git` e `package.json`.
+3. Abra essa pasta no VS Code e execute `git status`. Se você tiver alterações locais não enviadas, salve-as em um commit ou backup antes de substituir os arquivos.
+4. Baixe e extraia `Ficha_OP2_v0.1.14_GITHUB.zip`. Abra a pasta `Ficha_OP2_v0.1.14_GITHUB` extraída e **copie seu conteúdo** para a pasta do seu repositório, confirmando substituição dos arquivos que já existirem. Copie a pasta `.github` também. **Não apague nem substitua a pasta `.git` do repositório.** O ZIP não contém `.git`.
 
-   ```powershell
-   git init
-   git add .
-   git commit -m "feat: Ficha OP II v0.1.11 — pastas aninhadas e d8"
-   git branch -M main
-   git remote add origin https://github.com/USUARIO/REPOSITORIO.git
-   git push -u origin main
-   ```
+## Testar e publicar
 
-4. No repositório, abra **Settings → Pages → Build and deployment → Source → GitHub Actions**. Salve a seleção.
-5. Abra a aba **Actions** e execute (ou reexecute, caso o primeiro push tenha ocorrido antes da configuração) o workflow **Publicar Ficha OP II no GitHub Pages**. Aguarde o status verde.
-6. O endereço do manifesto geralmente será:
-
-   `https://USUARIO.github.io/REPOSITORIO/manifest.json`
-
-   No Owlbear Rodeo, adicione a extensão usando **esse endereço do manifesto** (não o endereço do repositório de código).
-7. Abra a extensão hospedada e use **Importar JSON** para recuperar as fichas que estavam na versão local.
-
-## Próximas atualizações
-
-Edite os arquivos da mesma pasta e, após testar, execute:
+No terminal PowerShell do VS Code, dentro da pasta do repositório:
 
 ```powershell
-npm.cmd test
-npm.cmd run build
-git add .
-git commit -m "feat: atualizar Ficha OP II"
-git push
-```
-
-O workflow publica automaticamente a atualização em GitHub Pages sem trocar o endereço do manifesto. Abra novamente o popover do Owlbear para obter os arquivos mais recentes.
-
-## Cuidados
-
-- O repositório é público e contém apenas o código da extensão. **Não** envie backups JSON de personagens, tokens, senhas ou credenciais para o GitHub.
-- Os dados das fichas são salvos no navegador (`localStorage`) e não são sincronizados com o GitHub. Backups JSON continuam importantes.
-- Se o nome do repositório for `USUARIO.github.io`, a URL do manifesto será `https://USUARIO.github.io/manifest.json`.
-- Não execute `scripts/pages-manifest.mjs` localmente sem a variável de ambiente `GITHUB_REPOSITORY`: ele foi criado para o GitHub Actions.
-
-## Testar localmente antes de publicar
-
-Na pasta com `package.json`, execute:
-
-```powershell
-npm.cmd test
-npm.cmd run dev
-```
-
-Abra `http://localhost:5173/` para visualizar a ficha. O manifesto de teste está em `http://localhost:5173/manifest.json`.
-
-## Recursos da versão 0.1.11
-
-- Subpastas de múltiplos níveis, com hierarquia visível e opção de criar subpastas diretamente.
-- Cores independentes para as pastas, sem alterar as cores das fichas.
-- Abrir/fechar pastas para exibir apenas o ícone e o nome; o estado é salvo.
-- Arrastar fichas e pastas para reorganizá-las. Alternativas por menu de movimentação disponíveis.
-- Excluir pastas mantendo personagens e subpastas, promovidos ao nível imediatamente superior.
-- Migração dos backups antigos com pastas simples. O backup novo preserva IDs, hierarquia, cor e recolhimento.
-- Desenho próprio do d8, diferente do d6.
-
-
-## Atualizar o repositório existente para v0.1.13
-
-Como já existe um repositório publicado, **não execute `git init` de novo na pasta extraída**. Mantenha a pasta local que foi enviada ao GitHub e copie os arquivos do ZIP desta versão sobre ela (exceto a pasta `dist/`, que será gerada automaticamente). Não apague a pasta `.git`. Então rode:
-
-```powershell
+git switch main
+git pull origin main
 npm.cmd test
 npm.cmd run build
 git status
 git add .
-git commit -m "feat: proteções, ícone de papel e d8 ajustado na v0.1.13"
+git commit -m "feat: lancar Ficha OP II v0.1.14 com modificacoes e protecoes"
 git push origin main
 ```
 
-No GitHub, abra **Actions** e confirme a execução verde. O manifesto continua em `https://cerolazkto.github.io/Fichas-OP-II/manifest.json`. Faça backup JSON antes de atualizar. O ícone oficial não foi incluído no pacote público por restrição da Licença da Comunidade.
+**Atenção:** confira `git status` antes de `git add .` se a pasta tiver outros trabalhos em andamento. A atualização não deve incluir backups dos personagens ou qualquer credencial.
+
+## Conferir o deploy
+
+Abra **Actions** no repositório e verifique se o workflow `Publicar Ficha OP II no GitHub Pages` terminou com sucesso. A extensão ficará disponível no mesmo manifesto de sempre:
+
+https://cerolazkto.github.io/Fichas-OP-II/manifest.json
+
+Se o GitHub Pages não estiver configurado, selecione **Settings → Pages → Build and deployment → Source → GitHub Actions** e execute o workflow. Em caso de erro nos testes, não force o push nem omita testes: anote a mensagem para diagnóstico.
+
+O push e o deploy **não foram executados pelo ChatGPT**; precisam ser realizados numa sessão local com acesso autorizado ao seu repositório.

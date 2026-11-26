@@ -104,8 +104,8 @@
 .op-small-ribbon{padding:5px 12px;background:var(--profile);clip-path:polygon(0 0,100% 0,94% 100%,0 100%);font:700 18px/1 Georgia,serif;color:#fff}
 .op-resource-top input{width:37px;min-width:0;background:transparent;border:0;border-bottom:1px solid rgba(var(--profile-rgb),.6);font:700 19px Georgia,serif;color:#fff;text-align:center;padding:1px}
 .op-resource-top strong{font:500 15px Georgia,serif;color:#d4cfd0}
-.op-resource-pips{display:grid;grid-template-columns:repeat(10,10px);width:max-content;max-width:100%;gap:3px;margin-left:0;padding:2px 0}
-.op-pip{width:10px;height:16px;border:1px solid #ebe9ea;background:#161819;transform:skew(-10deg);cursor:pointer;padding:0;flex:0 0 auto}
+.op-resource-pips{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));width:100%;max-width:192px;gap:2px;margin-left:0;padding:2px 0}
+.op-pip{width:100%;max-width:10px;height:16px;border:1px solid #ebe9ea;background:#161819;transform:skew(-10deg);cursor:pointer;padding:0;flex:0 0 auto}
 .op-pip.is-filled{background:#f5f3f1}
 .op-pip:hover{border-color:var(--profile);box-shadow:0 0 8px rgba(var(--profile-rgb),.45)}
 .op-ability-box{display:grid;gap:7px;margin-top:4px}
@@ -495,3 +495,12 @@
 
 /* A descrição vem antes do efeito mecânico das proteções. */
 .app-shell .vulcan-catalog-detail p.protection-mechanics{margin-top:9px;padding-top:9px;border-top:1px solid #40515a;color:#e8d6bb}
+
+/* v0.1.14 — acessórios de arma, munição e proteção no inventário */
+.app-shell .gear-extra{background:rgba(14,23,30,.55);border:1px solid rgba(159,186,183,.20);border-radius:8px;margin-top:8px;padding:10px 12px;display:grid;gap:7px}
+.app-shell .gear-extra>strong{font:700 11px/1.4 system-ui,sans-serif;color:#e9d1a0;letter-spacing:.025em}
+.app-shell .gear-extra p{margin:0!important;line-height:1.5;overflow-wrap:anywhere}
+.app-shell .gear-extra .vulcan-toolbar{margin-top:3px;display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.app-shell .equip-mod-select,.app-shell [data-isolation-for]{font:500 12px/1.3 system-ui,sans-serif;min-width:150px;max-width:100%;border:1px solid #4e5c63;background:#141e25;color:#ecece7;padding:7px 9px;border-radius:6px}
+.app-shell .weapon-ammo-box h4{margin:18px 0 8px;font:700 13px/1.4 system-ui,sans-serif;color:#e5d4b4}
+.app-shell .vulcan-gear-entry .vulcan-gear-fields input[readonly]{opacity:.75;cursor:not-allowed}

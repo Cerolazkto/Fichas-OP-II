@@ -15,10 +15,12 @@ test('v0.1.10: preservar fichas antigas acima do orçamento e exibir saldo negat
  assert.equal(derive(imported).unassigned,-9);
  assert.equal(STORAGE_KEY,'ficha-op2-comunidade/v1');
 });
-test('v0.1.10: quadradinhos não limitados a vinte e quebra de dez',()=>{
+test('v0.1.14: quadradinhos não limitados a vinte e quebra de quinze',()=>{
  assert.doesNotMatch(app,/Math\.min\(20\s*,\s*max\)/);
  assert.match(app,/Array\.from\(\{length:max\}/);
- assert.match(css,/grid-template-columns:repeat\(10,10px\)/);
+ assert.match(css,/grid-template-columns:repeat\(15,minmax\(0,1fr\)\)/);
+ assert.match(css,/max-width:192px/);
+ assert.doesNotMatch(css,/grid-template-columns:repeat\(10,10px\)/);
  assert.match(app,/const n=i\+1/);
 });
 test('v0.1.10: textarea em relações, altura automática e sem seletor de cor',()=>{

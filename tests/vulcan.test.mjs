@@ -2,16 +2,16 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {makeCharacter,derive,normalizeCharacter,makeExport,parseCollection,rollSkillTest} from '../core.js';
 import {VULCAN_VOCATIONS,VULCAN_ITEMS,VULCAN_TALENTS,VULCAN_PROFILE_ABILITIES,getVulcanItem,getVulcanVocation,vocationPrerequisite,impetoCapacity} from '../vulcan.js';
 test('ficha nova nasce com as regras Vulcan e fichas antigas sem marcador ficam na base antiga',()=>{
- const n=makeCharacter();assert.equal(n.ruleset,'vulcan');assert.equal(derive(n).attrBudget,2);assert.equal(derive(n).skillBudget,6);
+ const n=makeCharacter();assert.equal(n.ruleset,'vulcan');assert.equal(derive(n).attrBudget,2);assert.equal(derive(n).skillBudget,10);
  const old=normalizeCharacter({level:2,occupation:'universitario'});assert.equal(old.ruleset,'static');assert.equal(derive(old).attrBudget,2);assert.equal(derive(old).pdOccupation,2);
 });
 test('progressão Vulcan altera atributos nos níveis 4,7,10 e graus nos 3,6,9',()=>{
  const c=makeCharacter();assert.equal(derive(c).levelSlots,0);
- c.level=3;assert.equal(derive(c).skillBudget,12);assert.equal(derive(c).attrBudget,2);assert.equal(derive(c).levelSlots,1);
+ c.level=3;assert.equal(derive(c).skillBudget,16);assert.equal(derive(c).attrBudget,2);assert.equal(derive(c).levelSlots,1);
  c.level=4;assert.equal(derive(c).attrBudget,3);
- c.level=6;assert.equal(derive(c).skillBudget,18);
+ c.level=6;assert.equal(derive(c).skillBudget,22);
  c.level=7;assert.equal(derive(c).attrBudget,4);
- c.level=9;assert.equal(derive(c).skillBudget,24);
+ c.level=9;assert.equal(derive(c).skillBudget,28);
  c.level=10;assert.equal(derive(c).attrBudget,5);assert.equal(derive(c).levelSlots,3);
 });
 test('patamares e pontos de compra sugeridos não são somados automaticamente por nível',()=>{
@@ -53,10 +53,10 @@ test('rolagens combinadas permanecem duas parcelas na base Vulcan',()=>{
 });
 
 // v0.1.6 — vocações adicionais e regras próprias da mesa.
-test('as cinco novas opções são vocações sem pré-requisitos inventados',()=>{
+test('vocações novas têm os pré-requisitos definidos para a mesa v0.1.14',()=>{
  const c=makeCharacter();
- for(const [id,ability] of [['ferreiro','Segredo do Aço'],['adestrador','Parceiro animal'],['farmaceutico','Arsenal Medicinal'],['sobrevivente','Instinto de Sobrevivência'],['herdeiro','Herança']]){
-   const v=getVulcanVocation(id);assert.equal(v.ability,ability);assert.equal(v.skill,'');assert.equal(vocationPrerequisite(c,v).valid,true);
+ for(const [id,ability] of [['adestrador','Parceiro animal'],['farmaceutico','Arsenal Medicinal'],['sobrevivente','Instinto de Sobrevivência'],['herdeiro','Herança']]){
+   const v=getVulcanVocation(id);assert.equal(v.ability,ability);assert.ok(v.skill);assert.equal(vocationPrerequisite(c,v).valid,false);
  }
 });
 test('vocações sem habilidade definida não aparecem no seletor',()=>{

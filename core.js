@@ -111,7 +111,7 @@ export function makeCharacter(name='Novo agente',ruleset='vulcan') {
   const now=new Date().toISOString();
   return {id:makeId(),schema:2,ruleset:ruleset==='static'?'static':'vulcan',createdAt:now,updatedAt:now,
     identity:{name,player:'',concept:'',age:'',appearance:'',portrait:'',avatar:''},
-    level:1,nex:'0%',occupation:'',profile:'',vocationAnimalName:'',retiredVocation:'',folder:'',
+    level:1,nex:'0%',occupation:'',profile:'',vocationAnimalName:'',vocationSkillChoice:'',retiredVocation:'',folder:'',
     attributes:{fisico:6,emocao:6,mente:6},
     resources:{pvExtra:0,pdExtra:0,pvCurrent:10,pdCurrent:10,impeto:0,analise:0},
     skills:defaultSkills(),archivedSkills:[],spentSkillAbility:0,chosenAbilities:[],vulcanTalents:[],vulcanUpgrades:[],customAbilities:[],gear:[],
@@ -134,7 +134,7 @@ export function derive(c) {
   const attrBudget=isVulcan?(2+(level>=4?1:0)+(level>=7?1:0)+(level>=10?1:0)):
     (1+(level>=2?1:0)+(level>=5?1:0)+(level>=8?1:0));
   const attrSpent=[fisico,emocao,mente].reduce((sum,die)=>sum+(ATTR_DICE.indexOf(die)-ATTR_DICE.indexOf(6)),0);
-  const skillBudget=isVulcan?mente+(level>=3?6:0)+(level>=6?6:0)+(level>=9?6:0):
+  const skillBudget=isVulcan?4+mente+(level>=3?6:0)+(level>=6?6:0)+(level>=9?6:0):
     4+mente/2+(level>=3?7:0)+(level>=6?7:0)+(level>=9?7:0);
   const spentOnSkills=(c.skills||[]).reduce((sum,skill)=>sum+Math.max(0,DICE.indexOf(clampDie(skill.die,DICE,4))),0);
   const spentAbility=clampInt(c.spentSkillAbility,0,10000,0);
@@ -195,20 +195,36 @@ export function normalizeCharacter(source) {
     const ref=getVulcanItem(x?.sourceId);
     const value=x?.load===null?null:typeof x?.load==='number'&&Number.isFinite(x.load)?Math.min(999,Math.max(0,Math.round(x.load*100)/100)):(ref?ref.load:0);
     const cost=x?.cost===null?null:typeof x?.cost==='number'&&Number.isFinite(x.cost)?Math.min(999,Math.max(0,x.cost)):(ref?ref.cost:0);
-    return {id:string(x?.id,100)||makeId(),name:string(x?.name,120),quantity:clampInt(x?.quantity,0,9999,1),notes:string(x?.notes,300),
-      sourceId:ref?.id||'',category:string(x?.category,60)||ref?.category||'Livre',cost,load:value};
+    // Migração não destrutiva: apenas a classificação dos registros de armas gerados pelo criador antigo.
+    const oldNotes=string(x?.notes,2000);
+    const notes=oldNotes.replace(/^(Arma (?:à distância|corpo a corpo) · )Marcial(?= · )/u,'$1Tática');
+    return {id:string(x?.id,100)||makeId(),name:string(x?.name,120),quantity:clampInt(x?.quantity,0,9999,1),notes,
+      sourceId:ref?.id||'',category:string(x?.category,60)||ref?.category||'Livre',cost,load:value,
+      weapon:x?.weapon&&typeof x.weapon==='object'?{...x.weapon,mods:{...(x.weapon.mods||{})}}:null,
+      ammo:x?.ammo&&typeof x.ammo==='object'?{type:string(x.ammo.type,30),calibre:string(x.ammo.calibre,30),modification:string(x.ammo.modification,30),remaining:clampInt(x.ammo.remaining,0,999999,0),total:clampInt(x.ammo.total,0,999999,0),perPack:clampInt(x.ammo.perPack,1,100,1)}:null,
+      consumable:x?.consumable&&typeof x.consumable==='object'?{remaining:clampInt(x.consumable.remaining,0,999999,0),total:clampInt(x.consumable.total,0,999999,0)}:null,
+      protectionSlot:string(x?.protectionSlot,20)||ref?.slot||'',modifications:x?.modifications&&typeof x.modifications==='object'?{...x.modifications}:{}};
   });
   const economy=source.economy||{};
   c.economy={wealthLevel:clampInt(economy.wealthLevel,1,100,1),pcCurrent:clampInt(economy.pcCurrent,0,99999,5),
     slotsBonus:clampInt(economy.slotsBonus,0,1000,0),proficiencies:string(economy.proficiencies,250)||'Armas simples'};
-  c.relations=string(source.relations,5000); // Anotações antigas preservadas integralmente.
+  c.relations=string(source.relations,5000); // Migradas abaixo para o verso da ficha.
   c.relationEntries=array(source.relationEntries,150).filter(r=>r&&typeof r==='object').map(r=>({
     id:string(r.id,100)||makeId(),name:string(r.name,100),color:['profile','blue','red','green','gold','purple'].includes(r.color)?r.color:'profile',
     rating:clampInt(r.rating,0,5,0),description:string(r.description,1000)
   }));
+  // Migração idempotente: preserva o texto de Relações nas entradas do verso, sem manter o campo obsoleto.
+  if(c.relations.trim()){
+    if(!c.relationEntries.some(r=>r.name==='Relações anteriores'&&r.description===c.relations.slice(0,1000))){
+      c.relationEntries.push({id:makeId(),name:'Relações anteriores',color:'profile',rating:0,description:c.relations.slice(0,1000)});
+      if(c.relations.length>1000)c.notes=[string(source.notes,14000),`[Relações anteriores — continuação]\n${c.relations.slice(1000)}`].filter(Boolean).join('\n\n').slice(0,15000);
+    }
+    c.relations='';
+  }
+  c.vocationSkillChoice=string(source.vocationSkillChoice,35);
   c.resourcesPreset=string(source.resourcesPreset,30);
 
-  for(const k of ['notes','history','conditions'])c[k]=string(source[k],15000);
+  for(const k of ['notes','history','conditions'])if(k!=='notes'||!c.notes)c[k]=string(source[k],15000);
   return c;
 }
 export function parseCollection(payload) {

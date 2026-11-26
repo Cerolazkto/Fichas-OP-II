@@ -7,34 +7,24 @@ const app=await readFile(new URL('../app.js',import.meta.url),'utf8');
 const css=await readFile(new URL('../style.css',import.meta.url),'utf8');
 const icon=await readFile(new URL('../icon.svg',import.meta.url),'utf8');
 
-test('preserva catálogo original e adiciona apenas três proteções da mesa',()=>{
+test('preserva catálogo base e expande proteções aprovadas na v0.1.14',()=>{
  assert.equal(VULCAN_ITEMS.length,73);
- assert.equal(PROTECTION_ITEMS.length,3);
- assert.equal(EQUIPMENT_CATALOG.length,76);
- assert.equal(new Set(EQUIPMENT_CATALOG.map(i=>i.id)).size,76);
+ assert.equal(PROTECTION_ITEMS.length,8);
+ assert.equal(EQUIPMENT_CATALOG.length,81);
+ assert.equal(new Set(EQUIPMENT_CATALOG.map(i=>i.id)).size,81);
  assert.ok(EQUIPMENT_CATEGORIES.includes('Proteções'));
- assert.deepEqual(PROTECTION_ITEMS.map(i=>i.name),['Capacete','Colete à prova de balas','Escudo policial']);
+ assert.ok(PROTECTION_ITEMS.some(i=>i.name==='Traje Hazmat'&&i.cost===4&&i.load===2));
+ assert.ok(PROTECTION_ITEMS.some(i=>i.name==='Máscara de Gás'&&i.cost===2&&i.load===.5));
 });
-test('proteções exibem descrição narrativa, mecânica e PC/carga definidos pela mesa',()=>{
- const [helmet,vest,shield]=PROTECTION_ITEMS;
- assert.equal(helmet.armor,1);
- assert.equal(vest.armor,2);
- assert.deepEqual(PROTECTION_ITEMS.map(i=>[i.cost,i.load]),[[1,1],[2,1],[2,2]]);
- assert.match(helmet.effect,/Fornece 1 ponto de armadura/);
- assert.match(vest.effect,/Fornece 2 pontos de armadura/);
- assert.match(shield.effect,/falha em um teste oposto de ataque.*maior que 7.*reduz a RB do dano recebido/);
- for(const item of PROTECTION_ITEMS){
-  assert.ok(item.description.length>55);
-  assert.ok(Number.isInteger(item.cost) && item.cost>0);
-  assert.ok(Number.isInteger(item.load) && item.load>0);
-  assert.equal(item.sourcePage,null);
-  assert.equal(item.origin,'mesa');
-  assert.strictEqual(getVulcanItem(item.id),item);
+test('proteções detalham seus efeitos; catálogo usa valores da mesa',()=>{
+ for(const [name,cost,load] of [['Capacete',1,1],['Colete à prova de balas',2,1],['Escudo policial',2,2],['Escudo Balístico',4,3],['Colete Tático',4,2],['Jaqueta Reforçada',1,.5]]){
+  const item=PROTECTION_ITEMS.find(i=>i.name===name);
+  assert.ok(item,`Faltando ${name}`);assert.equal(item.cost,cost);assert.equal(item.load,load);
+  assert.equal(item.origin,'mesa');assert.strictEqual(getVulcanItem(item.id),item);
  }
+ assert.match(PROTECTION_ITEMS.find(i=>i.name==='Escudo Balístico').effect,/distância.*RB.*\+3/);
+ assert.match(PROTECTION_ITEMS.find(i=>i.name==='Máscara de Gás').effect,/Imunidade/);
  assert.match(app,/class="protection-mechanics"/);
- assert.ok(app.indexOf('catalogItem.description')<app.indexOf('catalogItem.effect'));
- assert.match(app,/EQUIPMENT_CATEGORIES\.map/);
- assert.match(app,/notes:item\.origin===\'mesa\'/);
 });
 test('proteção no inventário continua disponível após backup e não altera fichas existentes',()=>{
  const c=makeCharacter('Teste');

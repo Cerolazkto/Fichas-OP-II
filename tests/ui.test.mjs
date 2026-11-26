@@ -47,10 +47,10 @@ test('v0.1.4 mantém transparência de PNG e usa cores por perfil',()=>{
  assert.match(css,/\.app-shell \.sidebar-title\{min-height:36px/);
 });
 test('v0.1.7 atualiza seletores de arma via eventos change antes de comprar',()=>{
- for(const name of ['data-weapon-example','data-weapon-kind','data-weapon-proficiency','data-weapon-hands','data-weapon-firearm','data-weapon-ammo-type'])assert.match(app,new RegExp(`if\\(el\\.matches\\('\\[${name}\\]'\\)\\)`));
+ for(const name of ['data-weapon-example','data-weapon-family','data-weapon-proficiency','data-weapon-hands','data-weapon-ammo-type'])assert.match(app,new RegExp(`if\\(el\\.matches\\('\\[${name}\\]'\\)\\)`));
  assert.match(app,/weaponProficiency=el\.value;render\(\)/);
- assert.match(app,/const notes=`Arma /);
- assert.match(app,/Dano \$\{stats\.damage\}/);
+ assert.match(app,/weaponModDescription\(weapon\)/);
+ assert.match(app,/stats\.damage/);
 });
 test('v0.1.7 reúne miniaturas, pastas, habilidades e itens na ficha',()=>{
  for(const key of ['renderCharacterList','add-folder','rename-folder','delete-folder','data-move-folder','renderCropModal','avatar-crop-canvas','renderSelectedAbilities','renderSheetGear'])assert.ok(app.includes(key),key);

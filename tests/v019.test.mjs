@@ -32,9 +32,9 @@ test('v0.1.9: relações ficam isoladas por ficha e retornam do backup',()=>{
  const c=makeCharacter('Pessoa');c.relations='Texto anterior não pode ser perdido';
  c.relationEntries=[{id:'r-1',name:'Rhiona',rating:3,color:'red',description:'Dever. A ferreira é importante.'}];
  const ret=parseCollection(JSON.parse(JSON.stringify(makeExport([c]))))[0];
- assert.deepEqual(ret.relationEntries,c.relationEntries);assert.equal(ret.relations,c.relations);
+ assert.equal(ret.relationEntries.length,2);assert.equal(ret.relationEntries[1].name,'Relações anteriores');assert.equal(ret.relations,'');
  const old=normalizeCharacter({identity:{name:'Antiga'},relations:'Relações de texto da 0.1.8',skills:'incorreta'});
- assert.deepEqual(old.relationEntries,[]);assert.equal(old.relations,'Relações de texto da 0.1.8');
+ assert.equal(old.relationEntries.length,1);assert.equal(old.relationEntries[0].description,'Relações de texto da 0.1.8');assert.equal(old.relations,'');
  assert.equal(derive(old).pvMax,10);
  assert.equal(STORAGE_KEY,'ficha-op2-comunidade/v1');
 });
@@ -48,7 +48,7 @@ test('v0.1.9: a interface fornece verso, adição, remoção, reordenação e c�
  assert.match(app,/sheetSide==='front'\?renderDossier/);
 });
 test('v0.1.9: novas regras de armas prevalecem em exemplos e compra',()=>{
- assert.deepEqual(WEAPON_PROFICIENCIES,['Improvisada','Simples','Marcial']);
- assert.equal(weaponStats({proficiency:'Marcial',hands:2}).damage,'RA+d12');
- assert.match(app,/Dano \$\{stats\.damage\}/);assert.match(app,/Bônus no ataque \+\$\{stats\.attackBonus\}/);
+ assert.deepEqual(WEAPON_PROFICIENCIES,['Improvisada','Simples','Tática']);
+ assert.equal(weaponStats({proficiency:'Tática',hands:2}).damage,'RA+d12');
+ assert.match(app,/weaponModDescription\(weapon\)/);assert.match(app,/stats\.attackBonus/);
 });

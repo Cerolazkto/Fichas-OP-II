@@ -15,9 +15,9 @@ test('v0.1.12 adiciona Fotógrafo só uma vez e preserva a redação da habilida
  assert.equal(v.ability,'De Olho na Câmera');
  assert.match(v.description,/2 PD.*cena de investigação.*\+1d6.*câmera/);
  assert.match(v.upgrade,/5 PD.*flash.*cone de 5m.*Cegos.*Vigor DT 15 evita/);
- assert.equal(v.skill,'');
+ assert.equal(v.skill,'percepcao');
  assert.equal(VULCAN_VOCATIONS.filter(x=>x.id==='fotografo').length,1);
- assert.equal(vocationPrerequisite(makeCharacter(),v).valid,true);
+ assert.equal(vocationPrerequisite(makeCharacter(),v).valid,false);
 });
 
 test('Fotógrafo pode ser selecionado, salvo e recuperado de backup sem migração de dados',()=>{
@@ -44,8 +44,8 @@ test('d8 sem linhas cruzadas com valor legível na ficha e nas mini-perícias',(
 });
 
 test('mantém referência ao ícone local, sem copiar marca oficial na licença pública',()=>{
- assert.equal(manifest.version,'0.1.13');
- assert.equal(pkg.version,'0.1.13');
+ assert.equal(manifest.version,'0.1.14');
+ assert.equal(pkg.version,'0.1.14');
  assert.equal(manifest.icon,'/icon.svg');
  assert.match(app,/Este é um conteúdo não oficial/);
 });
