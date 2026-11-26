@@ -1,0 +1,15 @@
+{
+  "name": "Ficha OP II — Comunidade",
+  "version": "0.1.11",
+  "manifest_version": 1,
+  "description": "Fichas editáveis para Ordem II: regras de armas da mesa, frente e verso de Relações, inventário e vocações. Projeto não oficial.",
+  "author": "Comunidade — projeto independente",
+  "icon": "/icon.svg",
+  "action": {
+    "title": "Ficha OP II",
+    "icon": "/icon.svg",
+    "popover": "/",
+    "width": 1150,
+    "height": 820
+  }
+}

@@ -1,0 +1,221 @@
+import {VULCAN_VOCATIONS,VULCAN_TALENTS,VULCAN_PROFILE_ABILITIES,VULCAN_LEVEL_MILESTONES,getVulcanItem} from './vulcan.js';
+/** Ficha OP II — modelo de dados local; não oficial.
+ * Referência: "ORDEM PARANORMAL II — TEORIAS E HOMEBREW'S", Static, Ojimo, Portill & Vescose.
+ * Valores com asteriscos são teorias/homebrew do documento, NÃO regras oficiais.
+ */
+export const STORAGE_KEY = 'ficha-op2-comunidade/v1';
+export const DICE = [4,6,8,10,12,20];
+export const ATTR_DICE = [4,6,8,10,12];
+// Conjunto de 20 perícias transcrito das fichas visuais do playtest fornecidas pelo usuário.
+// Não é uma lista confirmada pelo PDF de teorias/homebrews.
+export const FIXED_SKILLS = Object.freeze([
+  {id:'acrobacia',name:'Acrobacia',attribute:'fisico'},
+  {id:'aptidao',name:'Aptidão',attribute:'mente'},
+  {id:'atletismo',name:'Atletismo',attribute:'fisico'},
+  {id:'crime',name:'Crime',attribute:'fisico'},
+  {id:'disciplina',name:'Disciplina',attribute:'emocao'},
+  {id:'enganacao',name:'Enganação',attribute:'emocao'},
+  {id:'furtividade',name:'Furtividade',attribute:'fisico'},
+  {id:'intimidacao',name:'Intimidação',attribute:'emocao'},
+  {id:'intuicao',name:'Intuição',attribute:'emocao'},
+  {id:'luta',name:'Luta',attribute:'fisico'},
+  {id:'maquinas',name:'Máquinas',attribute:'mente'},
+  {id:'medicina',name:'Medicina',attribute:'mente'},
+  {id:'ocultismo',name:'Ocultismo',attribute:'mente'},
+  {id:'percepcao',name:'Percepção',attribute:'mente'},
+  {id:'persuasao',name:'Persuasão',attribute:'emocao'},
+  {id:'pesquisar',name:'Pesquisar',attribute:'mente'},
+  {id:'pontaria',name:'Pontaria',attribute:'fisico'},
+  {id:'sobrevivencia',name:'Sobrevivência',attribute:'mente'},
+  {id:'tecnologia',name:'Tecnologia',attribute:'mente'},
+  {id:'vigor',name:'Vigor',attribute:'fisico'},
+]);
+export function defaultSkills(){return FIXED_SKILLS.map(s=>({...s,die:4,notes:'',specialty:''}));}
+const normKey=(text)=>String(text??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s*\(.*\)\s*$/,'').replace(/[^a-z]/g,'');
+export function migrateSkills(oldSkills){
+  const fixed=defaultSkills();const archived=[];const seen=new Set();
+  for(const src of Array.isArray(oldSkills)?oldSkills.slice(0,120):[]){
+    const key=normKey(src?.name||src?.id),index=fixed.findIndex(s=>normKey(s.name)===key||s.id===src?.id);
+    if(index<0||seen.has(index)){
+      if(src&&typeof src==='object')archived.push({id:String(src.id||''),name:String(src.name||''),attribute:String(src.attribute||''),die:clampDie(src.die),notes:String(src.notes||'')});
+      continue;
+    }
+    seen.add(index);const oldName=String(src?.name||'');
+    fixed[index].die=clampDie(src.die);
+    fixed[index].notes=String(src?.notes||'').slice(0,300);
+    if(fixed[index].id==='aptidao'){
+      const suffix=oldName.match(/\(([^)]*)\)/)?.[1]||'';
+      fixed[index].specialty=String(src.specialty||suffix).slice(0,60);
+    }
+  }
+  return {fixed,archived};
+}
+export function skillLabel(skill){return skill.id==='aptidao'&&skill.specialty?.trim()?`Aptidão (${skill.specialty.trim()})`:skill.name;}
+export function rollSkillTest(skill,attributes,random=Math.random){
+  const skillDie=clampDie(skill?.die,DICE,4);
+  const attributeDie=clampDie(attributes?.[skill?.attribute],ATTR_DICE,6);
+  const randomDie=(sides)=>Math.min(sides,Math.max(1,Math.floor(Number(random())*sides)+1));
+  const skillResult=randomDie(skillDie), attributeResult=randomDie(attributeDie);
+  return {skillDie,attributeDie,skillResult,attributeResult,total:skillResult+attributeResult,
+    notation:`d${skillDie} + d${attributeDie}`};
+}
+export const LEVEL_MILESTONES = Object.freeze({2:'Aumento de atributo',3:'Grau de treinamento',4:'Habilidade de nível',5:'Aumento de atributo',6:'Grau de treinamento',7:'Habilidade de nível',8:'Aumento de atributo',9:'Grau de treinamento',10:'Habilidade de nível'});
+
+export const OCCUPATIONS = [
+  {id:'artista',name:'Artista',ability:'Foco Emocional',description:'Em um teste emocional, pode gastar 2 PD para receber +d4 no teste. Melhoria teórica: aumentar o dado em um passo elevando o custo em 2 PD.',stars:1},
+  {id:'artista_marcial',name:'Artista Marcial',ability:'Mão Pesada',description:'Proficiência com armas brancas e +2 de dano com essas armas.',stars:1},
+  {id:'assassino',name:'Assassino',ability:'Pronto pra Matar',description:'Proficiência com armas brancas; em ataque com elas, pode gastar 3 PD para receber +d8. Melhoria especulativa prevista no documento.',stars:1},
+  {id:'atleta',name:'Atleta',ability:'Foco Físico',description:'Em um teste físico, pode gastar 2 PD para receber +d4 no teste. Melhoria teórica: aumentar o dado em um passo elevando o custo em 2 PD.',stars:1},
+  {id:'cientista',name:'Cientista',ability:'Foco Mental',description:'Em um teste mental, pode gastar 2 PD para receber +d4 no teste. Melhoria teórica: aumentar o dado em um passo elevando o custo em 2 PD.',stars:1},
+  {id:'desgarrado',name:'Desgarrado',ability:'Calejado',description:'+1 PV e mais 1 PV adicional a cada nível (bônus sugerido pelo homebrew).',stars:3},
+  {id:'figura_religiosa',name:'Figura Religiosa',ability:'Poder da Fé',description:'Escolha uma perícia emocional e aumente seu dado para d6.',stars:1},
+  {id:'medico',name:'Médico',ability:'Técnica Medicinal',description:'Quando usa um efeito que recupera PV, recupera +1 PV (ou +1 por dado).',stars:0},
+  {id:'militar',name:'Militar',ability:'Para Bellum',description:'Proficiência com armas de fogo e +2 de dano com elas.',stars:0},
+  {id:'operario',name:'Operário',ability:'Esforço & Suor',description:'Escolha uma perícia física e aumente seu dado para d6.',stars:0},
+  {id:'policial',name:'Policial',ability:'Linha de Tiro',description:'Proficiência com armas de fogo; em ataque com elas, pode gastar 3 PD para receber +d8. Melhoria especulativa prevista no documento.',stars:1},
+  {id:'professor',name:'Professor',ability:'Mentoria',description:'Ao ajudar alguém, pode testar a perícia usada contra DT 7; com sucesso, o aliado pode substituir um de seus dados pelo resultado alto do professor.',stars:0},
+  {id:'escritorio',name:'Profissional de Escritório',ability:'Conhecimento Técnico',description:'Escolha uma perícia mental e aumente seu dado para d6.',stars:0},
+  {id:'terapeuta',name:'Terapeuta',ability:'Técnica Terapêutica',description:'Quando usa um efeito que recupera PD, recupera +1 PD (ou +1 por dado).',stars:1},
+  {id:'universitario',name:'Universitário',ability:'Dedicação',description:'+1 PD e mais 1 PD adicional a cada nível (bônus sugerido pelo homebrew).',stars:3},
+];
+export const PROFILES = [
+  {id:'analista',name:'Analista',ability:'Avaliação',description:'Pode gastar uma ação e 2 PD para analisar um ser/ambiente e receber dois dados bônus d4, distribuíveis em testes relacionados. Melhorias de dado são especulativas.',stars:2},
+  {id:'executor',name:'Executor',ability:'Ímpeto',description:'Barra de 3 espaços, preenchida a cada teste falho. Gaste 1 para +d4 em teste, ou 3 para aumentar um atributo em um passo até o fim da cena. Melhorias adicionais são especulativas.',stars:1},
+  {id:'vigilante',name:'Vigilante',ability:'Prontidão',description:'No início de um conflito, pode gastar 3 PD para agir numa rodada antes dos demais; melhoria de custo é especulativa.',stars:2},
+];
+export const LEVEL_ABILITIES = [
+  {id:'analista_1',profile:'analista',name:'Amor pela Descoberta',description:'Ao examinar um ponto de interesse e descobrir uma informação nova, recupera 1 PD.',stars:0},
+  {id:'analista_2',profile:'analista',name:'Olhar Infalível',description:'Ao examinar, pode gastar 2 PD para repetir um dado do teste.',stars:0},
+  {id:'analista_3',profile:'analista',name:'Tempo para Pensar',description:'Se for o último a agir, pode gastar 2 PD para aumentar uma perícia em um passo (regra especulativa).',stars:2},
+  {id:'executor_1',profile:'executor',name:'Estoico',description:'+d4 em testes de trauma; na primeira vez que testa trauma por cena, recupera d6 PD.',stars:1},
+  {id:'executor_2',profile:'executor',name:'Incansável',description:'Uma vez por cena de conflito, pode gastar 5 PV para realizar uma ação extra.',stars:0},
+  {id:'executor_3',profile:'executor',name:'Vou na Frente',description:'+d4 em testes de arrombar e segurar (regra especulativa).',stars:2},
+  {id:'vigilante_1',profile:'vigilante',name:'Acrobata',description:'Ao esquivar, pode gastar 2 PD para aumentar em um passo o dado bônus de esquiva.',stars:2},
+  {id:'vigilante_2',profile:'vigilante',name:'Varredura Ampla',description:'Ao investigar um ponto de interesse, pode escolher duas perícias e receber informação das duas.',stars:0},
+  {id:'vigilante_3',profile:'vigilante',name:'Adaptar aos Imprevistos',description:'Quando obtém falha crítica, pode rolar outra vez na tabela de efeitos, mantendo o segundo resultado.',stars:2},
+];
+
+export function makeId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return `op2-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`;
+}
+export function clampInt(value,min,max,fallback=min) {
+  const n=Number(value);
+  return Number.isFinite(n)?Math.min(max,Math.max(min,Math.trunc(n))):fallback;
+}
+export function clampDie(value,choices=DICE,fallback=4) {
+  const n=Number(value);
+  return choices.includes(n)?n:fallback;
+}
+export function makeCharacter(name='Novo agente',ruleset='vulcan') {
+  const now=new Date().toISOString();
+  return {id:makeId(),schema:2,ruleset:ruleset==='static'?'static':'vulcan',createdAt:now,updatedAt:now,
+    identity:{name,player:'',concept:'',age:'',appearance:'',portrait:'',avatar:''},
+    level:1,nex:'0%',occupation:'',profile:'',vocationAnimalName:'',retiredVocation:'',folder:'',
+    attributes:{fisico:6,emocao:6,mente:6},
+    resources:{pvExtra:0,pdExtra:0,pvCurrent:10,pdCurrent:10,impeto:0,analise:0},
+    skills:defaultSkills(),archivedSkills:[],spentSkillAbility:0,chosenAbilities:[],vulcanTalents:[],vulcanUpgrades:[],customAbilities:[],gear:[],
+    economy:{wealthLevel:1,pcCurrent:5,slotsBonus:0,proficiencies:'Armas simples'},relations:'',relationEntries:[],
+    resourcesPreset:'',notes:'',history:'',conditions:''};
+}
+export function derive(c) {
+  const level=clampInt(c?.level,1,10,1);
+  const a=c?.attributes||{};
+  const fisico=clampDie(a.fisico,ATTR_DICE,6),emocao=clampDie(a.emocao,ATTR_DICE,6),mente=clampDie(a.mente,ATTR_DICE,6);
+  const atletismo=clampDie(c?.skills?.find(s=>s.id==='atletismo')?.die,DICE,4);
+  const disciplina=clampDie(c?.skills?.find(s=>s.id==='disciplina')?.die,DICE,4);
+  const pvExtra=clampInt(c?.resources?.pvExtra,0,10000,0);
+  const pdExtra=clampInt(c?.resources?.pdExtra,0,10000,0);
+  const pool=level*3;
+  const isVulcan=c?.ruleset==='vulcan';
+  const occ=c?.occupation||'';
+  const pvOccupation=!isVulcan&&occ==='desgarrado'?level:0;
+  const pdOccupation=!isVulcan&&occ==='universitario'?level:0;
+  const attrBudget=isVulcan?(2+(level>=4?1:0)+(level>=7?1:0)+(level>=10?1:0)):
+    (1+(level>=2?1:0)+(level>=5?1:0)+(level>=8?1:0));
+  const attrSpent=[fisico,emocao,mente].reduce((sum,die)=>sum+(ATTR_DICE.indexOf(die)-ATTR_DICE.indexOf(6)),0);
+  const skillBudget=isVulcan?mente+(level>=3?6:0)+(level>=6?6:0)+(level>=9?6:0):
+    4+mente/2+(level>=3?7:0)+(level>=6?7:0)+(level>=9?7:0);
+  const spentOnSkills=(c.skills||[]).reduce((sum,skill)=>sum+Math.max(0,DICE.indexOf(clampDie(skill.die,DICE,4))),0);
+  const spentAbility=clampInt(c.spentSkillAbility,0,10000,0);
+  const levelSlots=isVulcan?((level>=3?1:0)+(level>=6?1:0)+(level>=9?1:0)):
+    ((level>=4?1:0)+(level>=7?1:0)+(level>=10?1:0));
+  const patamar=level>=8?'Lenda':level>=5?'Elite':level>=2?'Veterano':'Iniciante';
+  const wealthSuggested=level>=8?4:level>=5?3:level>=2?2:1;
+  const wealthLevel=clampInt(c?.economy?.wealthLevel,1,100,1);
+  const pcCurrent=clampInt(c?.economy?.pcCurrent,0,99999,5);
+  const inventoryCapacity=fisico+clampInt(c?.economy?.slotsBonus,0,1000,0);
+  // Itens de carga indeterminada (— ou *) não entram no total até a mesa definir o valor.
+  const usedSlots=Math.round((c.gear||[]).reduce((sum,item)=>sum+
+    (typeof item?.load==='number'&&Number.isFinite(item.load)?Math.max(0,item.load):0)*clampInt(item?.quantity,0,9999,1),0)*100)/100;
+  const chosenTalents=(c?.vulcanTalents||[]).filter(id=>VULCAN_TALENTS.some(t=>t.id===id)).length;
+  const upgrades=(c?.vulcanUpgrades||[]).length;
+  return {level,pool,pvExtra,pdExtra,unassigned:pool-pvExtra-pdExtra,pvMax:fisico+atletismo+pvExtra+pvOccupation,
+    pdMax:emocao+disciplina+pdExtra+pdOccupation,pvOccupation,pdOccupation,isVulcan,patamar,wealthSuggested,wealthLevel,pcCurrent,
+    inventoryCapacity,usedSlots,overloaded:usedSlots>inventoryCapacity,
+    attrBudget,attrSpent,attrLeft:attrBudget-attrSpent,skillBudget,spentOnSkills,spentAbility,
+    skillLeft:skillBudget-spentOnSkills-spentAbility,levelSlots,chosenTalents,upgrades};
+}
+const string=(v,max=4000)=>typeof v==='string'?v.slice(0,max):'';
+const array=(v,max)=>Array.isArray(v)?v.slice(0,max):[];
+export function normalizeCharacter(source) {
+  if(!source||typeof source!=='object'||Array.isArray(source)) throw new Error('Ficha inválida.');
+  // Ausência de ruleset identifica fichas criadas na v0.1.4 ou anterior.
+  const c=makeCharacter('Novo agente',source.ruleset==='vulcan'?'vulcan':'static');
+  c.id=string(source.id,100)||c.id;
+  c.createdAt=string(source.createdAt,40)||c.createdAt;
+  c.updatedAt=string(source.updatedAt,40)||c.updatedAt;
+  const id=source.identity||{};
+  for(const key of Object.keys(c.identity)) c.identity[key]=string(id[key],['portrait','avatar'].includes(key)?320000:300);
+  c.folder=string(source.folder,60);
+  c.level=clampInt(source.level,1,10,1);
+  c.nex=string(source.nex,40)||'0%';
+  // Preserva a escolha antiga caso a vocação tenha sido removida do catálogo WIP.
+  const isAvailable=(c.ruleset==='vulcan'?VULCAN_VOCATIONS:OCCUPATIONS).some(v=>v.id===source.occupation);
+  c.occupation=isAvailable?source.occupation:'';
+  c.retiredVocation=string(source.retiredVocation,100)||(c.ruleset==='vulcan'&&!isAvailable?string(source.occupation,100):'');
+  c.vocationAnimalName=string(source.vocationAnimalName,80);
+  c.profile=PROFILES.some(v=>v.id===source.profile)?source.profile:'';
+  for(const k of ['fisico','emocao','mente'])c.attributes[k]=clampDie(source.attributes?.[k],ATTR_DICE,6);
+  for(const k of ['pvExtra','pdExtra','pvCurrent','pdCurrent','impeto','analise'])c.resources[k]=clampInt(source.resources?.[k],0,10000,k==='pvCurrent'?c.attributes.fisico+clampDie((Array.isArray(source.skills)?source.skills:[]).find(s=>s.id==='atletismo')?.die,DICE,4):k==='pdCurrent'?c.attributes.emocao+clampDie((Array.isArray(source.skills)?source.skills:[]).find(s=>s.id==='disciplina')?.die,DICE,4):0);
+  // Migra versões antigas preservando treinamento, notas e a especialização de Aptidão.
+  // Perícias antigas fora da lista fixa ficam preservadas no backup como archivedSkills.
+  const migrated=migrateSkills(source.skills);
+  c.skills=migrated.fixed;
+  c.archivedSkills=[...migrated.archived,...array(source.archivedSkills,120)].slice(0,120).map(s=>({
+    id:string(s?.id,100),name:string(s?.name,100),attribute:string(s?.attribute,30),
+    die:clampDie(s?.die),notes:string(s?.notes,300)
+  }));
+  c.spentSkillAbility=clampInt(source.spentSkillAbility,0,10000,0);
+  c.chosenAbilities=array(source.chosenAbilities,10).filter(id=>LEVEL_ABILITIES.some(a=>a.id===id));
+  c.vulcanTalents=array(source.vulcanTalents,30).filter(id=>VULCAN_TALENTS.some(a=>a.id===id));
+  c.vulcanUpgrades=array(source.vulcanUpgrades,30).filter(id=>['perfil','vocacao',...VULCAN_TALENTS.map(t=>t.id)].includes(id));
+  c.customAbilities=array(source.customAbilities,80).map(x=>({id:string(x?.id,100)||makeId(),name:string(x?.name,100),description:string(x?.description,2000)}));
+  c.gear=array(source.gear,150).map(x=>{
+    const ref=getVulcanItem(x?.sourceId);
+    const value=x?.load===null?null:typeof x?.load==='number'&&Number.isFinite(x.load)?Math.min(999,Math.max(0,Math.round(x.load*100)/100)):(ref?ref.load:0);
+    const cost=x?.cost===null?null:typeof x?.cost==='number'&&Number.isFinite(x.cost)?Math.min(999,Math.max(0,x.cost)):(ref?ref.cost:0);
+    return {id:string(x?.id,100)||makeId(),name:string(x?.name,120),quantity:clampInt(x?.quantity,0,9999,1),notes:string(x?.notes,300),
+      sourceId:ref?.id||'',category:string(x?.category,60)||ref?.category||'Livre',cost,load:value};
+  });
+  const economy=source.economy||{};
+  c.economy={wealthLevel:clampInt(economy.wealthLevel,1,100,1),pcCurrent:clampInt(economy.pcCurrent,0,99999,5),
+    slotsBonus:clampInt(economy.slotsBonus,0,1000,0),proficiencies:string(economy.proficiencies,250)||'Armas simples'};
+  c.relations=string(source.relations,5000); // Anotações antigas preservadas integralmente.
+  c.relationEntries=array(source.relationEntries,150).filter(r=>r&&typeof r==='object').map(r=>({
+    id:string(r.id,100)||makeId(),name:string(r.name,100),color:['profile','blue','red','green','gold','purple'].includes(r.color)?r.color:'profile',
+    rating:clampInt(r.rating,0,5,0),description:string(r.description,1000)
+  }));
+  c.resourcesPreset=string(source.resourcesPreset,30);
+
+  for(const k of ['notes','history','conditions'])c[k]=string(source[k],15000);
+  return c;
+}
+export function parseCollection(payload) {
+  if(!payload||typeof payload!=='object')throw new Error('Arquivo JSON inválido.');
+  const items=Array.isArray(payload.characters)?payload.characters:Array.isArray(payload)?payload:[payload];
+  if(items.length===0||items.length>200)throw new Error('Quantidade de fichas inválida.');
+  return items.map(normalizeCharacter);
+}
+export function makeExport(chars,folders=[]) {return {format:'ficha-op2-comunidade',version:3,exportedAt:new Date().toISOString(),source:'Teorias e Homebrew\'s — não oficial',folders:Array.isArray(folders)?folders.slice(0,200).map(f=>typeof f==='string'?f:({id:String(f?.id||'').slice(0,100),name:String(f?.name||'').slice(0,60),parentId:String(f?.parentId||'').slice(0,100),color:String(f?.color||'#D8AE6C').slice(0,7),collapsed:f?.collapsed===true})).filter(f=>typeof f==='string'?f.length>0:!!f.id&&!!f.name):[],characters:chars.map(normalizeCharacter)};}
+export function starsText(n){return n?'*'.repeat(n):'base do documento';}
