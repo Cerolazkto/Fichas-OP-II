@@ -1,6 +1,15 @@
-# Ficha OP II — v0.1.12 · atualização para GitHub Pages
+# Ficha OP II — v0.1.13 · atualização para GitHub Pages
 
 Esta versão preserva o projeto anterior, inclusive armas, vocações, relações e progressão de 3 pontos por nível. Acrescenta pastas hierárquicas e a correção visual do d8.
+
+
+## Novidades v0.1.13
+
+- **Proteções da mesa:** nova categoria separada dos 73 itens do PDF, com Capacete (+1 armadura), Colete à prova de balas (+2 armadura) e Escudo policial (falha no teste oposto de ataque com resultado **maior que 7**: reduz a RB do dano recebido). Cada equipamento apresenta primeiro uma descrição narrativa, depois sua regra. Os efeitos ficam no campo de observações do inventário. Sem automação de armadura/rolagem.
+- **PC/carga das proteções (regra da mesa):** Capacete **1 PC / 1 carga**; Colete à prova de balas **2 PC / 1 carga**; Escudo policial **2 PC / 2 cargas**. Comprar desconta PC e cada item adicionado ocupa sua carga normalmente. Esses valores continuam editáveis no inventário.
+- **d8:** ícone ajustado para 28×29 px na ficha e 23×24 px nas miniaturas, com algarismo menor e proporcional aos outros dados.
+- **Novo ícone:** folha de papel simples, com canto superior direito dobrado, sem símbolo oficial.
+- **Migração:** mantém `STORAGE_KEY` e formato dos backups anteriores; não sobrescreve itens já salvos.
 
 ## Alterações efetivamente incluídas
 
@@ -9,7 +18,7 @@ Esta versão preserva o projeto anterior, inclusive armas, vocações, relaçõe
 - **Armas pela nova regra da mesa:** Improvisada 1 mão RA+1, 2 mãos RA+2; Simples 1 mão RA+3, 2 mãos RA+4 (+1 ataque); Marcial 1 mão RA+5 (+3 ataque), 2 mãos RA+d12 (+5 ataque). Somente essas três classificações ficam disponíveis. Para armas antigas de exemplo, a nova tabela prevalece sobre o dano mencionado no PDF de referência; efeitos especiais dos exemplos seguem como descrições. Dano +d12 significa um dado adicional. Bônus de ataque não somam ao dano.
 - **PC e carga:** o usuário ainda não definiu tabela nova; para conservar as funções de inventário/compras, a base **mantém sugestões da economia anterior** (Improvisada/Simples 0 PC, 1 espaço; Marcial 1 PC, 2 espaços; arma de fogo +1 PC). Depois de adicionar, custo e carga são editáveis na mochila. Não tratar esses valores como uma nova regra oficial da mesa.
 - **Verso da ficha — Relações:** botão ↻ Relações (verso), retorno à frente, nome dentro de quadrilátero colorido, cinco bolinhas clicáveis (0–5), descrição textual em linha, opção de cor, adicionar/excluir e subir/descer entradas. Relações ficam em `relationEntries`, salvas junto com o personagem no navegador e exportadas para JSON. O campo de texto antigo `relations` é mantido integralmente e exibido no verso quando preenchido, sem sobrescrever a lista nova.
-- **Preservado:** edição recolhível, seletores de perfil, 20 perícias, inventário, armas/munições, 73 itens do catálogo com efeitos, nível de riqueza e PC, pastas, retratos e miniaturas, talentos e aprimoramentos, backup JSON e importação local. Proteções e sistema geral de propriedades especiais **não foram acrescentados**, pois ainda não foram definidos pela mesa.
+- **Preservado:** edição recolhível, seletores de perfil, 20 perícias, inventário, armas/munições, 73 itens do catálogo com efeitos, nível de riqueza e PC, pastas, retratos e miniaturas, talentos e aprimoramentos, backup JSON e importação local. A categoria Proteções contém 3 itens da mesa com PC/carga definidos; propriedades especiais gerais permanecem fora do escopo.
 
 ## Instalação e testes
 

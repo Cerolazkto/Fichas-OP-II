@@ -35,17 +35,17 @@ test('interface mostra Evolução para Fotógrafo mantendo aprimoramento das out
  assert.match(app,/vocationUpgradeLabel\(occ\)/);
 });
 
-test('d8 sem linhas cruzadas e com valor maior em ficha e mini-perícias',()=>{
+test('d8 sem linhas cruzadas com valor legível na ficha e nas mini-perícias',()=>{
  assert.match(app,/class="op-die op-die-octa"/);
  assert.match(app,/op-die-octa-value/);
  assert.doesNotMatch(app,/M20 1 L20 43 M1 22 L39 22/);
- assert.match(css,/\.op-die-octa-value\{[^}]*font-size:24px/);
- assert.match(css,/\.op-mini-skill \.op-die\.op-die-octa>\.op-die-octa-value\{font-size:20px/);
+ assert.match(css,/\.op-die-octa-value\{[^}]*font-size:15px/);
+ assert.match(css,/\.op-mini-skill \.op-die\.op-die-octa>\.op-die-octa-value\{font-size:12px/);
 });
 
-test('mantém o ícone existente, sem copiar marca oficial proibida na licença pública',()=>{
- assert.equal(manifest.version,'0.1.12');
- assert.equal(pkg.version,'0.1.12');
+test('mantém referência ao ícone local, sem copiar marca oficial na licença pública',()=>{
+ assert.equal(manifest.version,'0.1.13');
+ assert.equal(pkg.version,'0.1.13');
  assert.equal(manifest.icon,'/icon.svg');
  assert.match(app,/Este é um conteúdo não oficial/);
 });

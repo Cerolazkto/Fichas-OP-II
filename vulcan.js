@@ -84,10 +84,26 @@ export const VULCAN_ITEMS=Object.freeze([
  ['Sapatos de Corrida',0,1],['Trajes Elegantes',null,1],['Traje Hazmat',2,2],['Vestes Sagradas',2,1],['Arame Farpado',2,2],['Armadilha de Urso',2,2],['Armadilha de Descarga Elétrica',2,2],['Armadilha de Rede',2,2],['Armadilha de Fosso Camuflado',2,2]]),
 ]);
 export const VULCAN_ITEM_CATEGORIES=Object.freeze([...new Set(VULCAN_ITEMS.map(i=>i.category))]);
+// Itens da mesa (não constam do catálogo de 73 equipamentos do PDF).
+// Custo em Pontos de Compra e carga definidos pelas regras da mesa para v0.1.13.
+export const PROTECTION_ITEMS=Object.freeze([
+ {id:'mesa_capacete',name:'Capacete',category:'Proteções',cost:1,load:1,sourcePage:null,origin:'mesa',armor:1,
+  description:'Proteção resistente usada na cabeça para amortecer impactos e ajudar a prevenir ferimentos em situações de risco.',
+  effect:'Fornece 1 ponto de armadura.'},
+ {id:'mesa_colete_a_prova_de_balas',name:'Colete à prova de balas',category:'Proteções',cost:2,load:1,sourcePage:null,origin:'mesa',armor:2,
+  description:'Vestimenta reforçada com camadas de material balístico, desenvolvida para proteger o tronco contra projéteis e outros impactos.',
+  effect:'Fornece 2 pontos de armadura.'},
+ {id:'mesa_escudo_policial',name:'Escudo policial',category:'Proteções',cost:2,load:2,sourcePage:null,origin:'mesa',armor:null,
+  description:'Escudo portátil de uso tático, feito para proteger quem o empunha enquanto avança, recua ou enfrenta uma ameaça.',
+  effect:'Quando você falha em um teste oposto de ataque, mas seu resultado foi maior que 7, reduz a RB do dano recebido.'},
+]);
+export const EQUIPMENT_CATALOG=Object.freeze([...VULCAN_ITEMS,...PROTECTION_ITEMS]);
+export const EQUIPMENT_CATEGORIES=Object.freeze([...new Set(EQUIPMENT_CATALOG.map(i=>i.category))]);
+
 export const VULCAN_LEVEL_MILESTONES=Object.freeze({1:'Características iniciais',2:'Patamar Veterano',3:'Grau de treinamento',4:'Aumento de atributo',5:'Patamar Elite',6:'Grau de treinamento',7:'Aumento de atributo',8:'Patamar Lenda',9:'Grau de treinamento',10:'Aumento de atributo'});
 export function getVulcanVocation(id){return VULCAN_VOCATIONS.find(o=>o.id===id);}
 export function impetoCapacity(character){return character?.ruleset==='vulcan'?(Number(character?.level)>=3?7:5):3;}
-export function getVulcanItem(id){return VULCAN_ITEMS.find(o=>o.id===id);}
+export function getVulcanItem(id){return EQUIPMENT_CATALOG.find(o=>o.id===id);}
 export function vocationPrerequisite(character,voc){
  if(!voc)return {valid:true,reason:''};
  // Vocações novas ainda não têm perícia pré-requisito definida pela mesa.

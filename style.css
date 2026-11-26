@@ -485,10 +485,13 @@
 .app-shell .folder-color-choice span{display:block;width:28px;height:28px;border-radius:7px;border:2px solid #262f35;outline:1px solid transparent}
 .app-shell .folder-color-choice input:checked+span{outline:2px solid #fff6e3;outline-offset:2px}
 .app-shell .folder-color-choice input:focus-visible+span{outline:2px solid #f6d59a;outline-offset:2px}
-/* v0.1.12 — d8 limpo, octaedro em losango, sem linhas cruzadas, algarismo legível. */
-.app-shell .op-die.op-die-octa{width:38px;min-width:38px;height:40px;min-height:40px;padding:0;background:transparent;clip-path:none;border-radius:0;position:relative;display:inline-grid;place-items:center;flex:0 0 auto}
+/* v0.1.13 — d8 proporcional ao d4/d6, sem linhas cruzadas. */
+.app-shell .op-die.op-die-octa{width:28px;min-width:28px;height:29px;min-height:29px;padding:0;background:transparent;clip-path:none;border-radius:0;position:relative;display:inline-grid;place-items:center;flex:0 0 auto}
 .app-shell .op-die.op-die-octa svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.app-shell .op-die.op-die-octa>.op-die-octa-value{position:relative;z-index:1;display:block;font-family:Georgia,"Times New Roman",serif;font-size:24px;font-weight:900;letter-spacing:-.06em;line-height:1;color:#101318;text-shadow:0 1px 0 rgba(255,255,255,.23)}
-.app-shell .op-mini-skill .op-die.op-die-octa{width:31px;min-width:31px;height:33px;min-height:33px;padding:0}
-.app-shell .op-mini-skill .op-die.op-die-octa>.op-die-octa-value{font-size:20px}
+.app-shell .op-die.op-die-octa>.op-die-octa-value{position:relative;z-index:1;display:block;font-family:Georgia,"Times New Roman",serif;font-size:15px;font-weight:800;letter-spacing:0;line-height:1;color:#101318;text-shadow:0 1px 0 rgba(255,255,255,.23)}
+.app-shell .op-mini-skill .op-die.op-die-octa{width:23px;min-width:23px;height:24px;min-height:24px;padding:0}
+.app-shell .op-mini-skill .op-die.op-die-octa>.op-die-octa-value{font-size:12px}
 @media(max-width:640px){.app-shell .folder-controls{opacity:1;pointer-events:auto}.app-shell .folder-controls button{width:22px;min-width:22px}.app-shell .folder-icon{width:20px}.app-shell .folder-graphic{width:18px}}
+
+/* A descrição vem antes do efeito mecânico das proteções. */
+.app-shell .vulcan-catalog-detail p.protection-mechanics{margin-top:9px;padding-top:9px;border-top:1px solid #40515a;color:#e8d6bb}

@@ -69,7 +69,7 @@ Abra `http://localhost:5173/` para visualizar a ficha. O manifesto de teste est�
 - Desenho próprio do d8, diferente do d6.
 
 
-## Atualizar o repositório existente para v0.1.12
+## Atualizar o repositório existente para v0.1.13
 
 Como já existe um repositório publicado, **não execute `git init` de novo na pasta extraída**. Mantenha a pasta local que foi enviada ao GitHub e copie os arquivos do ZIP desta versão sobre ela (exceto a pasta `dist/`, que será gerada automaticamente). Não apague a pasta `.git`. Então rode:
 
@@ -78,7 +78,7 @@ npm.cmd test
 npm.cmd run build
 git status
 git add .
-git commit -m "feat: vocação Fotógrafo e d8 legível na v0.1.12"
+git commit -m "feat: proteções, ícone de papel e d8 ajustado na v0.1.13"
 git push origin main
 ```
 
