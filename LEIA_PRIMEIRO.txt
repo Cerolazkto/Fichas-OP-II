@@ -1,0 +1,21 @@
+ATUALIZACAO FICHA OP II v0.1.12 — GitHub
+
+ATENCAO: o brasao oficial NAO foi incluido, pois a licenca da comunidade proibe uso de marcas oficiais no projeto publico. O icone atual foi preservado.
+
+1) Faca backup JSON das fichas.
+2) Na pasta antiga do projeto que ja tem .git, extraia e COPIE os arquivos desta pasta por cima dos existentes, mantendo a estrutura (inclusive tests/).
+3) Abra o terminal nessa pasta e execute:
+
+   npm.cmd test
+   npm.cmd run build
+   git status
+   git add .
+   git commit -m "feat: Fotografo e icone d8 legivel na v0.1.12"
+   git push origin main
+
+4) No GitHub abra Actions e confirme a publicacao verde.
+5) Reabra a extensao no Owlbear. Se necessario atualize a aba para carregar os arquivos novos.
+
+NAO execute git init nem substitua a pasta .git. A pasta dist/ e gerada pelo build e o workflow do GitHub Pages publica automaticamente.
+
+O cadastro da vocacao e seus efeitos sao descritivos (nao descontam PD automaticamente).

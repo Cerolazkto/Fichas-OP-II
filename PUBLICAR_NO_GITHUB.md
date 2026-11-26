@@ -67,3 +67,19 @@ Abra `http://localhost:5173/` para visualizar a ficha. O manifesto de teste est�
 - Excluir pastas mantendo personagens e subpastas, promovidos ao nível imediatamente superior.
 - Migração dos backups antigos com pastas simples. O backup novo preserva IDs, hierarquia, cor e recolhimento.
 - Desenho próprio do d8, diferente do d6.
+
+
+## Atualizar o repositório existente para v0.1.12
+
+Como já existe um repositório publicado, **não execute `git init` de novo na pasta extraída**. Mantenha a pasta local que foi enviada ao GitHub e copie os arquivos do ZIP desta versão sobre ela (exceto a pasta `dist/`, que será gerada automaticamente). Não apague a pasta `.git`. Então rode:
+
+```powershell
+npm.cmd test
+npm.cmd run build
+git status
+git add .
+git commit -m "feat: vocação Fotógrafo e d8 legível na v0.1.12"
+git push origin main
+```
+
+No GitHub, abra **Actions** e confirme a execução verde. O manifesto continua em `https://cerolazkto.github.io/Fichas-OP-II/manifest.json`. Faça backup JSON antes de atualizar. O ícone oficial não foi incluído no pacote público por restrição da Licença da Comunidade.

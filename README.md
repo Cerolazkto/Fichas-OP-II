@@ -1,4 +1,4 @@
-# Ficha OP II — v0.1.11 · versão pronta para GitHub Pages
+# Ficha OP II — v0.1.12 · atualização para GitHub Pages
 
 Esta versão preserva o projeto anterior, inclusive armas, vocações, relações e progressão de 3 pontos por nível. Acrescenta pastas hierárquicas e a correção visual do d8.
 
@@ -141,3 +141,12 @@ Projeto independente de fã, sem afiliação com os criadores de Ordem Paranorma
 - GitHub Pages com workflow de publicação automática em `.github/workflows/deploy-pages.yml`.
 
 **Como publicar:** veja `PUBLICAR_NO_GITHUB.md`.
+
+
+## v0.1.12 — Fotógrafo e revisão do d8
+
+- Vocação **Fotógrafo**: **De Olho na Câmera**. Gastando 2 PD em uma investigação, recebe +1d6 em testes de perícia que permitam usar câmera.
+- **Evolução** da vocação: gastar 5 PD para fazer um flash que deixa cegos seres em cone de 5 m (Vigor DT 15 evita). Texto fornecido pelo usuário; sem rolagem automática.
+- **D8**: ícone em losango sólido, sem traços cruzados, algarismo aumentado na ficha principal e nas perícias.
+- **Ícone da extensão**: permanece o ícone independente anterior. O brasão/logotipo oficial não foi incluído no GitHub público: a [Licença da Comunidade de Ordem Paranormal](https://ordemparanormal.com.br/licenca) proíbe uso de marcas/logotipos oficiais em conteúdo distribuído publicamente. Para alterar o ícone oficial seria necessária permissão dos titulares.
+- **Preservação**: storage key, inventário, armas, relações, pastas e backups permanecem compatíveis.

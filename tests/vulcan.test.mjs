@@ -35,7 +35,7 @@ test('carga em frações e itens especiais, sem inventar peso',()=>{
  c.gear.push({name:'Kit',quantity:2,load:3});assert.equal(derive(c).usedSlots,7);assert.equal(derive(c).overloaded,true);
 });
 test('vocação exige perícia d6 e aptidão especializada, sem conceder treino invisível',()=>{
- const c=makeCharacter();assert.equal(VULCAN_VOCATIONS.length,28);const v=getVulcanVocation('artista');
+ const c=makeCharacter();assert.equal(VULCAN_VOCATIONS.length,29);const v=getVulcanVocation('artista');
  assert.equal(v.wip,false);assert.equal(v.specialty,'Artes');assert.equal(vocationPrerequisite(c,v).valid,false);
  const sk=c.skills.find(x=>x.id==='aptidao');sk.die=6;assert.equal(vocationPrerequisite(c,v).valid,false);
  sk.specialty='Artes';assert.equal(vocationPrerequisite(c,v).valid,true);
