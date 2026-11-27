@@ -1,8 +1,8 @@
 import {STORAGE_KEY,DICE,ATTR_DICE,OCCUPATIONS,PROFILES,LEVEL_ABILITIES,LEVEL_MILESTONES,
   makeCharacter,normalizeCharacter,derive,makeExport,parseCollection,makeId,starsText,clampInt,skillLabel,rollSkillTest} from './core.js';
-import {VULCAN_WEAPON_EXAMPLES,WEAPON_PROFICIENCIES,WEAPON_AMMO_TYPES,WEAPON_AMMO_CALIBRES,WEAPON_FAMILIES,WEAPON_DAMAGE_TYPES,WEAPON_MODS,canAddWeaponMod,weaponStats,ammoPack} from './weapons.js';
-import {VULCAN_VOCATIONS,VULCAN_ITEMS,VULCAN_ITEM_CATEGORIES,EQUIPMENT_CATALOG,EQUIPMENT_CATEGORIES,VULCAN_PROFILE_ABILITIES,VULCAN_TALENTS,VULCAN_LEVEL_MILESTONES,getVulcanItem,getVulcanVocation,vocationPrerequisite,VULCAN_ITEM_EFFECTS,impetoCapacity} from './vulcan.js';
-import {PROTECTION_MODS,canAddProtectionMod,applyProtectionMod,addWeaponMod,weaponModDescription,createAmmoEntry,changeAmmo,changeCharges,addAmmoPack,addConsumablePot,prepareArrow} from './equipment.js';
+import {WEAPON_PROFICIENCIES,WEAPON_AMMO_TYPES,WEAPON_AMMO_CALIBRES,weaponAmmoChoices,ROCKET_RULES,WEAPON_FAMILIES,WEAPON_DAMAGE_TYPES,WEAPON_MODS,canAddWeaponMod,configureWeapon,weaponStats,ammoPack} from './weapons.js';
+import {VULCAN_VOCATIONS,VULCAN_ITEMS,VULCAN_ITEM_CATEGORIES,EQUIPMENT_CATALOG,EQUIPMENT_CATEGORIES,VULCAN_PROFILE_ABILITIES,VULCAN_TALENTS,VULCAN_LEVEL_MILESTONES,getVulcanItem,getEquipmentUseRule,getVulcanVocation,vocationPrerequisite,VULCAN_ITEM_EFFECTS,impetoCapacity} from './vulcan.js';
+import {PROTECTION_MODS,protectionCardDetails,canAddProtectionMod,applyProtectionMod,planProtectionPurchase,spendArmorPoint,correctArmorPoint,setProtectionEquipped,isProtectionEquipped,activeProtectionSummary,addWeaponMod,weaponModDescription,createAmmoEntry,changeAmmo,changeCharges,addAmmoPack,addConsumablePot,prepareArrow,addCatalogEquipment,changeEquipmentUses} from './equipment.js';
 import {FOLDER_LIMIT,FOLDER_COLORS,normalizeFolderCollection,createFolder,canUseFolderName,moveFolder,canMoveFolder,deleteFolderKeepingContents,folderPath,folderChoices,importFolderCollection} from './folders.js';
 
 const root=document.getElementById('app');
@@ -18,12 +18,21 @@ let lastRoll='';
 let toastTimer=null;
 let catalogCategory='Todos';
 let catalogSelected='';
+let catalogProtectionMods=[];
+let catalogIsolationType='Fogo';
+// Estado visual por sessão; nunca interfere no JSON do personagem.
+const expandedConsumables=new Set();
+const expandedWeaponCards=new Set();
+const editingWeaponCards=new Set();
+const expandedProtectionCards=new Set();
+const editingProtectionCards=new Set();
+const expandedGeneralCards=new Set();
+const editingGeneralCards=new Set();
 // Controles temporários do criador de armas: persistimos apenas os itens adicionados ao inventário.
-let weaponExampleId='';
-let weaponKind='melee';
-let weaponProficiency='';
-let weaponHands='2';
-let weaponFirearm=false;
+let weaponProficiency='Simples';
+let weaponHands='1';
+let weaponAttackKind='melee';
+let weaponModSelection={};
 let weaponFamily='branca';
 let weaponDamageType='corte';
 let weaponAmmoType='';
@@ -31,8 +40,8 @@ let weaponCustomName='';
 let ammoType='Flechas';
 let ammoCalibre='Curto';
 let ammoModification='comum';
-let prepCalibre='Curto';
 let prepModification='venenosa';
+let ammoPreparationOpen=false;
 let avatarCrop=null; // Estado temporário do enquadramento quadrado da miniatura.
 let folderDialog=null; // Diálogo interno de criar, renomear, mover ou excluir pastas.
 let dragging=null; // Estado do arrastar e soltar, sem modificar dados antes de soltar.
@@ -120,8 +129,16 @@ function renderSelectedAbilities(c){
  return all.length?`<div class="op-quick-block"><h3>HABILIDADES ESCOLHIDAS</h3><div class="op-quick-list">${all.map(a=>`<article class="op-quick-item"><strong>${esc(a.name||'Habilidade')}</strong><p>${esc(a.description||'')}</p></article>`).join('')}</div></div>`:'';
 }
 function renderSheetGear(c){
- const items=c.gear.filter(g=>g.name?.trim()&&Number(g.quantity)>0);
- return `<div class="op-quick-block op-quick-gear"><h3>EQUIPAMENTOS <small>${items.length}</small></h3>${items.length?`<div class="op-quick-list">${items.map(g=>`<article class="op-quick-item"><strong>${Number(g.quantity)>1?`${g.quantity} × `:''}${esc(g.name)}</strong>${g.notes?`<p>${esc(g.notes)}</p>`:''}</article>`).join('')}</div>`:'<p class="op-quick-empty">Nenhum item adicionado.</p>'}${editingSheet?'<button class="op-link-button" data-tab="equipamento">Gerenciar equipamentos ↗</button>':''}</div>`;
+ const grouped=new Map();
+ for(const g of c.gear){
+  const name=String(g.name||'').trim();const n=Number(g.quantity)||0;
+  if(!name||n<=0)continue;
+  const key=name.toLocaleLowerCase('pt-BR');
+  if(!grouped.has(key))grouped.set(key,{name,quantity:0});
+  grouped.get(key).quantity+=n;
+ }
+ const items=[...grouped.values()];
+ return `<div class="op-quick-block op-quick-gear"><h3>EQUIPAMENTOS <small>${items.length}</small></h3>${items.length?`<div class="op-quick-list">${items.map(g=>`<article class="op-quick-item op-quick-item-compact"><strong>${esc(g.name)}</strong><span>×${g.quantity}</span></article>`).join('')}</div>`:'<p class="op-quick-empty">Nenhum item adicionado.</p>'}${editingSheet?'<button class="op-link-button" data-tab="equipamento">Gerenciar equipamentos ↗</button>':''}</div>`;
 }
 function drawAvatarCrop(){
  if(!avatarCrop)return;
@@ -376,36 +393,207 @@ function renderVulcanAbilities(c,d,occ,profile){
 function fmtLoad(n){return n==null?'— / especial':String(n).replace('.',',');}
 function fmtCost(n){return n==null?'Variável':String(n);}
 
+function formatWeaponDamage(v){return String(v||'—').replace(/\+/g,' + ').replace(/\s+/g,' ').trim();}
+function currentWeaponConfig(){
+ const proficiency=weaponProficiency;
+ const improvised=proficiency==='Improvisada';
+ const family=improvised?'branca':weaponFamily;
+ const hands=family==='disparo'&&!improvised?'2':weaponHands;
+ const damageType=improvised?'impacto':weaponDamageType;
+ return configureWeapon({proficiency,hands,family,damageType,ammoType:improvised?'':weaponAmmoType,mods:improvised?{}:weaponModSelection,attackKind:improvised?weaponAttackKind:undefined});
+}
 function renderWeaponCreator(){
- const example=VULCAN_WEAPON_EXAMPLES.find(w=>w.id===weaponExampleId);
- const family=example?.family||weaponFamily;
- const kind=family==='branca'?'melee':'ranged';
- const damageType=example?.damageType||weaponDamageType;
- const stats=weaponStats({proficiency:weaponProficiency,hands:weaponHands,family,damageType});
+ const improvised=weaponProficiency==='Improvisada';
+ if(weaponFamily==='disparo'&&!improvised)weaponHands='2';
+ if(!improvised&&weaponAmmoType&&!weaponAmmoChoices(weaponFamily,weaponProficiency,weaponHands).includes(weaponAmmoType))weaponAmmoType='';
+ const config=currentWeaponConfig();
+ const stats=config?.stats;
+ const family=improvised?'branca':weaponFamily;
+ const kind=improvised?weaponAttackKind:(family==='branca'?'melee':'ranged');
+ const eligible=!improvised?WEAPON_MODS.filter(m=>canAddWeaponMod({family,damageType:weaponDamageType,proficiency:weaponProficiency,ammoType:weaponAmmoType,mods:{}},m.id)):[];
  const pack=ammoPack({type:ammoType,calibre:ammoCalibre,modification:ammoModification});
- return `<section class="panel weapon-creator"><div class="panel-header"><div><span class="kicker">ARMAS · REGRAS DA MESA · v0.1.14</span><h2>Criar armas e comprar munições</h2></div>${tag('Modificações após aquisição','soft')}</div>
- <p class="hint">Classificação (Improvisada, Simples, Tática), família (Branca, Disparo, Fogo) e tipo de dano (Corte, Perfuração, Impacto) são escolhas independentes. Adicione modificações individualmente no inventário depois de criar a arma.</p>
- <div class="weapon-fields">
- <label class="input-group"><span>Arma de exemplo</span><select data-weapon-example><option value="">Criar arma personalizada</option>${VULCAN_WEAPON_EXAMPLES.map(w=>`<option value="${esc(w.id)}" ${weaponExampleId===w.id?'selected':''}>${esc(w.name)}</option>`).join('')}</select></label>
- ${!example?`<label class="input-group"><span>Nome da arma</span><input data-weapon-name maxlength="120" value="${esc(weaponCustomName)}" placeholder="Ex.: Espada, besta, pistola..."/></label>`:''}
- ${!example?`<label class="input-group"><span>Família</span><select data-weapon-family>${options(WEAPON_FAMILIES.map(f=>({value:f.id,name:f.name})),family)}</select></label>`:''}
- ${family==='branca'?`<label class="input-group"><span>Tipo de dano</span><select data-weapon-damage-type>${options(WEAPON_DAMAGE_TYPES.map(t=>({value:t.id,name:t.name})),damageType)}</select></label>`:''}
- <label class="input-group"><span>Classificação</span><select data-weapon-proficiency><option value="">Escolher classificação</option>${WEAPON_PROFICIENCIES.map(v=>`<option value="${v}" ${weaponProficiency===v?'selected':''}>${v}</option>`).join('')}</select></label>
- <label class="input-group"><span>Empunhadura</span><select data-weapon-hands><option value="1" ${weaponHands==='1'?'selected':''}>1 mão</option><option value="2" ${weaponHands==='2'?'selected':''}>2 mãos</option></select></label>
- ${kind==='ranged'?`<label class="input-group"><span>Munição compatível</span><select data-weapon-ammo-type><option value="">Não definir agora</option>${WEAPON_AMMO_TYPES.map(t=>`<option value="${t}" ${weaponAmmoType===t?'selected':''}>${t}</option>`).join('')}</select></label>`:''}
+ const stageOption=(m,stage)=>{
+  const selected=(config?.weapon?.mods?.[m.id]||0)>=stage;
+  const desc=m.id==='afiada'?(stage===1?'+1 de dano.':'Bônus acumulado: +2 de dano e +1 no teste de ataque.'):m.id==='precisao'?(stage===1?'+1 no teste de ataque.':'Bônus acumulado: +3 no teste de ataque.') :m.effect;
+  const name=m.max>1?m.name+' '+(stage===1?'I':'II'):m.name;
+  return `<label class="weapon-mod-option"><span class="weapon-mod-choice"><input type="checkbox" data-weapon-mod="${esc(m.id)}" data-mod-stage="${stage}" ${selected?'checked':''}/><strong>${esc(name)}</strong><span class="weapon-mod-price">+${m.cost} PC</span></span><small>${esc(desc)}${m.max>1&&stage===2?' Requer nível I.':''}</small></label>`;
+ };
+ return `<section class="panel weapon-creator"><div class="panel-header"><div><span class="kicker">ARMAS · CRIAÇÃO PERSONALIZADA</span><h2>Criar arma personalizada</h2></div>${tag('v0.1.15','soft')}</div>
+ <p class="hint">Defina sua arma, escolha modificações e confira o custo final antes da compra. Não há modelos pré-prontos: todas as armas são personalizadas.</p>
+ <div class="weapon-builder">
+  <label class="input-group weapon-name-field"><span>Nome da arma</span><input data-weapon-name maxlength="120" value="${esc(weaponCustomName)}" placeholder="Ex.: Espada Longa, Rifle de Caça, Porrete..."/></label>
+  <fieldset class="weapon-choice-field"><legend>Classificação</legend><div class="weapon-choice-row">${WEAPON_PROFICIENCIES.map(v=>`<label class="weapon-radio"><input type="radio" name="weapon-proficiency" data-weapon-proficiency value="${esc(v)}" ${weaponProficiency===v?'checked':''}/><span>${esc(v)}</span></label>`).join('')}</div></fieldset>
+  ${improvised?`<p class="weapon-info-message">Armas improvisadas são encontradas ou usadas durante a cena: custo 0 PC, sem família e sem modificações.</p>
+   <fieldset class="weapon-choice-field"><legend>Tipo de ataque</legend><div class="weapon-choice-row"><label class="weapon-radio"><input type="radio" name="weapon-attack-kind" data-weapon-attack-kind value="melee" ${kind==='melee'?'checked':''}/>Corpo a corpo (Luta)</label><label class="weapon-radio"><input type="radio" name="weapon-attack-kind" data-weapon-attack-kind value="ranged" ${kind==='ranged'?'checked':''}/>Arremesso (Pontaria)</label></div></fieldset>`:
+  `<fieldset class="weapon-choice-field"><legend>Família</legend><div class="weapon-choice-column">${WEAPON_FAMILIES.map(f=>`<label class="weapon-radio"><input type="radio" name="weapon-family" data-weapon-family value="${esc(f.id)}" ${family===f.id?'checked':''}/><span>${esc(f.name)}</span></label>`).join('')}</div></fieldset>
+   ${family==='branca'?`<fieldset class="weapon-choice-field"><legend>Tipo de dano</legend><div class="weapon-choice-row">${WEAPON_DAMAGE_TYPES.map(t=>`<label class="weapon-radio"><input type="radio" name="weapon-damage-type" data-weapon-damage-type value="${esc(t.id)}" ${weaponDamageType===t.id?'checked':''}/>${esc(t.name)}</label>`).join('')}</div></fieldset>`:''}`}
+  <fieldset class="weapon-choice-field"><legend>Empunhadura</legend><div class="weapon-choice-row"><label class="weapon-radio"><input type="radio" name="weapon-hands" data-weapon-hands value="1" ${weaponHands==='1'?'checked':''} ${family==='disparo'&&!improvised?'disabled':''}/>Uma mão</label><label class="weapon-radio"><input type="radio" name="weapon-hands" data-weapon-hands value="2" ${weaponHands==='2'?'checked':''}/>Duas mãos</label></div>${family==='disparo'&&!improvised?'<small>Armas de Disparo usam obrigatoriamente duas mãos.</small>':''}</fieldset>
+  ${!improvised&&kind==='ranged'?`<label class="input-group"><span>Munição compatível</span><select data-weapon-ammo-type><option value="">Não definir agora</option>${weaponAmmoChoices(family,weaponProficiency,weaponHands).map(t=>`<option value="${esc(t)}" ${weaponAmmoType===t?'selected':''}>${esc(t)}</option>`).join('')}</select><small>O calibre é da arma: Balas Curtas e Longas não são intercambiáveis. Foguetes exigem arma de Fogo Tática de duas mãos e definem um lança-foguetes.</small></label>`:''}
+  ${!improvised?`<div class="weapon-builder-mods"><h3>Modificações compatíveis</h3><p class="hint">As melhorias são instaladas nesta arma antes de adicioná-la ao inventário.</p><div class="weapon-mod-options">${eligible.length?eligible.map(m=>m.max===2?stageOption(m,1)+stageOption(m,2):stageOption(m,1)).join(''):'<p class="hint">Sem modificações compatíveis.</p>'}</div></div>`:''}
+  <div class="weapon-preview" aria-live="polite"><span class="weapon-preview-kicker">RESUMO DA ARMA</span><strong data-weapon-preview-name>${esc(weaponCustomName||'Arma personalizada')}</strong>
+  <div class="weapon-preview-grid weapon-primary-stats"><span>DANO ${stats?`<b>${esc(formatWeaponDamage(stats.normalDamage))}</b>`:'<b>—</b>'}</span><span>ATAQUE · ${esc((stats?.skill||'Luta').toUpperCase())}<b>${stats?`${stats.attackBonus>=0?'+':''}${stats.attackBonus}`:'—'}</b></span></div>
+  ${stats?`<p class="weapon-effect">Crítico: <b>${esc(formatWeaponDamage(stats.criticalDamage))}</b>${config.weapon.mods.mira_laser?' · Mira Laser: crítico também quando os dados diferem em 1 e ambos são pelo menos 6.':''}</p>${stats.rocket?`<p class="weapon-effect">Lança-foguetes: explosão em área de ${ROCKET_RULES.radius} m, Acrobacia DT ${ROCKET_RULES.acrobaticsDT} para demais seres (sucesso: metade do dano), recarregar após cada tiro (uma ação). Cada foguete é comprado separadamente.</p>`:weaponAmmoType==='Cartuchos'?'<p class="weapon-effect">Cartuchos: dano ×2 abaixo de 4,5 m; normal de 4,5 m até menos de 9 m; metade a partir de 9 m.</p>':weaponAmmoType==='Balas Longas'?'<p class="weapon-effect">Balas Longas: +2 fixos já incluídos no dano exibido.</p>':''}`:''}
+  <div class="weapon-preview-cost"><div><span>Arma-base</span><strong>${stats?.cost??'—'} PC</strong></div><div><span>Modificações</span><strong>${config?.modCost??0} PC</strong></div><div><span>Custo total</span><strong>${config?.totalCost??'—'} PC</strong></div><div><span>Carga</span><strong>${fmtLoad(stats?.load)}</strong></div></div></div>
+  <div class="vulcan-toolbar"><button class="btn quiet" data-action="weapon-add" ${!stats?'disabled':''}>+ Adicionar ao inventário</button><button class="btn primary" data-action="weapon-buy" ${!stats?'disabled':''}>Comprar por ${config?.totalCost??'—'} PC</button></div>
  </div>
- <div class="weapon-preview" aria-live="polite"><strong>${esc(example?.name||weaponCustomName||'Arma personalizada')}</strong><div class="weapon-preview-grid"><span>Dano: <b>${esc(stats?.damage||'Escolha classificação')}</b></span><span>Bônus ataque: <b>${stats?`${stats.attackBonus>=0?'+':''}${stats.attackBonus}`:'—'}</b></span><span>PC: <b>${stats?.cost??'—'}</b></span><span>Carga: <b>${stats?.load??'—'}</b></span><span>Teste: <b>${esc(stats?.skill||'—')}</b></span><span>Alcance: <b>${esc(stats?.range||'—')}</b></span><span>Calibre: <b>${esc(stats?.calibre||'—')}</b></span></div>
- ${example?.effect?`<p class="weapon-effect"><strong>Efeito próprio do exemplo:</strong> ${esc(example.effect)}</p>`:''}
- </div>
- <div class="vulcan-toolbar"><button class="btn quiet" data-action="weapon-add" ${!stats?'disabled':''}>+ Adicionar arma</button><button class="btn primary" data-action="weapon-buy" ${!stats?'disabled':''}>Comprar arma com PC</button></div>
- <details class="weapon-rules"><summary>Regras de dano, custo e modificações</summary><p>Improvisada: 0 PC, RA+1 (1 mão) ou RA+2 (2 mãos), sem bônus. Simples: 2/4 PC, RA+3 (1 mão) ou RA+4 e +1 (2 mãos). Tática: 5/7 PC, RA+5 e +3 (1 mão) ou RA+d12 e +5 (2 mãos). Nenhum custo adicional automático por ser arma de fogo.</p><p>Armas de Corte: Afiada e Maciça. Perfuração: Afiada e Letalidade. Impacto: Maciça e Letalidade. Fogo: Mira Laser e Calibre Grosso. Disparo: Precisão I/II. Improvisadas não recebem modificações.</p></details>
- <div class="weapon-ammo-box"><h3>Munições e reservas</h3><p class="hint">Consumo manual: botões − e + no inventário. Balas Curtas: 0 PC / 10 ataques; Balas Longas: 1 PC / 5. Flechas Curtas e Grossas: 1 PC / 10 ou 5. Explosiva adiciona 2 PC por pacote. Potes de Óleo e Veneno estão no catálogo.</p>
- <div class="weapon-fields"><label class="input-group"><span>Tipo</span><select data-ammo-type>${options(WEAPON_AMMO_TYPES,ammoType)}</select></label><label class="input-group"><span>Calibre</span><select data-ammo-calibre>${options(WEAPON_AMMO_CALIBRES,ammoCalibre)}</select></label><label class="input-group"><span>Tipo de munição</span><select data-ammo-modification><option value="comum" ${ammoModification==='comum'?'selected':''}>Comum</option>${['Balas','Flechas'].includes(ammoType)?`<option value="explosiva" ${ammoModification==='explosiva'?'selected':''}>Explosiva (+2 PC)</option>`:''}</select></label></div>
- <p class="hint">${pack?`${esc(pack.name)} — ${pack.cost} PC, ${pack.load} carga, ${pack.uses} ataques. ${esc(pack.effect)}`:'Esta combinação não é permitida.'}</p>
- <div class="vulcan-toolbar"><button class="btn quiet" data-action="ammo-add" ${!pack?'disabled':''}>+ Adicionar pacote</button><button class="btn quiet" data-action="ammo-buy" ${!pack?'disabled':''}>Comprar pacote (${pack?.cost??'—'} PC)</button></div>
- <h4>Preparar flechas especiais</h4><p class="hint">Converte uma flecha comum em especial e gasta uma aplicação do pote correspondente, sem criar munição gratuita. Não consome ataques ao rolar dados.</p>
- <div class="weapon-fields"><label class="input-group"><span>Flecha</span><select data-prep-calibre>${options(WEAPON_AMMO_CALIBRES,prepCalibre)}</select></label><label class="input-group"><span>Preparação</span><select data-prep-modification><option value="venenosa" ${prepModification==='venenosa'?'selected':''}>Venenosa</option><option value="flamejante" ${prepModification==='flamejante'?'selected':''}>Flamejante</option></select></label></div>
- <div class="vulcan-toolbar"><button class="btn primary" data-action="arrow-prepare">Preparar 1 flecha</button></div></div></section>`;
+ <details class="weapon-rules"><summary>Regras de dano e custo</summary><p>Improvisada: 0 PC, RA+1 (1 mão) ou RA+2 (2 mãos). Simples: 2/4 PC, RA+3 (1 mão) ou RA+4 e +1 (2 mãos). Tática: 5/7 PC, RA+5 e +3 (1 mão) ou RA+d12 e +5 (2 mãos).</p><p>Armas improvisadas não recebem modificações. Armas de Disparo usam duas mãos. Modificações selecionadas fazem parte do custo total antes da compra.</p></details>
+ ${renderAmmoCreator(pack)}</section>`;
+}
+/** Mesmo padrão visual do criador de armas; cartões de reservas no inventário permanecem intactos. */
+function renderAmmoCreator(pack){
+ const c=current();
+ const types=[{value:'Flechas',name:'Flechas'},{value:'Balas',name:'Balas'},{value:'Cartuchos',name:'Cartuchos'},{value:'Foguetes',name:'Foguetes'},{value:'Combustível',name:'Combustível'}];
+ const arrows=c.gear.filter(g=>g.ammo?.type==='Flechas'&&g.ammo.modification==='comum').reduce((n,g)=>n+g.ammo.remaining,0);
+ const potName=prepModification==='venenosa'?'Pote de Veneno':'Pote de Óleo';
+ const pots=c.gear.filter(g=>g.name===potName).reduce((n,g)=>n+(g.consumable?.remaining||0),0);
+ const isArrow=ammoType==='Flechas',isBullets=ammoType==='Balas';
+ return `<div class="weapon-ammo-box ammo-builder">
+   <div class="ammo-builder-heading"><span class="kicker">MUNIÇÕES · CONFIGURAÇÃO PERSONALIZADA</span><h3>Criar pacote de munições</h3><p class="hint">Escolha o tipo, veja os efeitos e confira o preço antes de adicionar. Os disparos são controlados manualmente no inventário.</p></div>
+   <fieldset class="weapon-choice-field"><legend>Tipo de munição</legend><div class="weapon-choice-row">${types.map(t=>`<label class="weapon-radio"><input type="radio" name="ammo-type" data-ammo-type value="${esc(t.value)}" ${ammoType===t.value?'checked':''}/><span>${esc(t.name)}</span></label>`).join('')}</div></fieldset>
+   ${isBullets?`<fieldset class="weapon-choice-field"><legend>Calibre</legend><div class="weapon-choice-row"><label class="weapon-radio"><input type="radio" name="ammo-calibre" data-ammo-calibre value="Curto" ${ammoCalibre==='Curto'?'checked':''}/>Curto</label><label class="weapon-radio"><input type="radio" name="ammo-calibre" data-ammo-calibre value="Longo" ${ammoCalibre==='Longo'?'checked':''}/>Longo (+2 de dano; +1 PC)</label></div></fieldset>`:''}
+   ${(isArrow||isBullets)?`<fieldset class="weapon-choice-field"><legend>Variante da munição</legend><div class="weapon-choice-column"><label class="weapon-radio"><input type="radio" name="ammo-modification" data-ammo-modification value="comum" ${ammoModification==='comum'?'checked':''}/><span>Comum · sem custo adicional</span></label><label class="weapon-radio"><input type="radio" name="ammo-modification" data-ammo-modification value="explosiva" ${ammoModification==='explosiva'?'checked':''}/><span>Explosiva · +2 PC por pacote</span></label></div>${isArrow&&ammoModification==='explosiva'?'<p class="ammo-compat-note">Flechas Explosivas já são especiais e não aceitam veneno, fogo ou outras modificações adicionais.</p>':''}</fieldset>`:''}
+   <div class="weapon-preview ammo-preview" aria-live="polite"><span class="weapon-preview-kicker">RESUMO DO PACOTE</span><strong>${esc(pack?.name||'Combinação inválida')}</strong>
+     <div class="weapon-preview-grid ammo-preview-stats"><span>DISPAROS<b>${pack?.uses??'—'}</b></span><span>CARGA<b>${fmtLoad(pack?.load)}</b></span></div>
+     <p class="weapon-effect">${esc(pack?.effect||'Escolha uma configuração válida.')}</p>
+     ${ammoType==='Cartuchos'?'<p class="ammo-provisional">Pacote com 5 disparos por 1 PC: valor inicial sugerido, ainda não aprovado como regra definitiva.</p>':ammoType==='Foguetes'?'<p class="ammo-provisional">Dano RA+4d12, raio 3 m e Acrobacia DT 10 são parâmetros sugeridos para revisão da mesa. Preço de 3 PC por foguete está aprovado.</p>':''}
+     <div class="weapon-preview-cost"><div><span>Custo-base</span><strong>${pack?pack.cost-(ammoModification==='explosiva'?2:0):'—'} PC</strong></div><div><span>Variante explosiva</span><strong>${ammoModification==='explosiva'?2:0} PC</strong></div><div><span>Custo total</span><strong>${pack?.cost??'—'} PC</strong></div><div><span>Carga por pacote</span><strong>${fmtLoad(pack?.load)}</strong></div></div>
+   </div>
+   <div class="vulcan-toolbar ammo-shop-actions"><button class="btn quiet" data-action="ammo-add" ${!pack?'disabled':''}>+ Adicionar pacote</button><button class="btn primary" data-action="ammo-buy" ${!pack?'disabled':''}>Comprar por ${pack?.cost??'—'} PC</button></div>
+   <section class="ammo-prep-panel"><button type="button" class="ammo-prep-toggle" data-action="ammo-prep-toggle" aria-expanded="${ammoPreparationOpen?'true':'false'}"><span>Preparar flechas especiais</span><span aria-hidden="true">${ammoPreparationOpen?'⌃':'⌄'}</span></button>
+     ${ammoPreparationOpen?`<div class="ammo-prep-content"><p class="hint">Converte uma Flecha Comum em Venenosa ou Flamejante, consumindo uma aplicação do pote correspondente. Flechas Explosivas não podem ser modificadas.</p>
+     <fieldset class="weapon-choice-field"><legend>Preparação</legend><div class="weapon-choice-row"><label class="weapon-radio"><input type="radio" name="prep-modification" data-prep-modification value="venenosa" ${prepModification==='venenosa'?'checked':''}/>Venenosa</label><label class="weapon-radio"><input type="radio" name="prep-modification" data-prep-modification value="flamejante" ${prepModification==='flamejante'?'checked':''}/>Flamejante</label></div></fieldset>
+     <div class="ammo-prep-resources"><span>Flechas Comuns disponíveis <b>${arrows}</b></span><span>Aplicações de ${esc(potName)} <b>${pots}</b></span></div>
+     <div class="vulcan-toolbar"><button class="btn primary" data-action="arrow-prepare" ${arrows<1||pots<1?'disabled':''}>Preparar 1 flecha</button></div></div>`:''}</section>
+ </div>`;
+}
+function renderConsumableCard(item){
+ const rule=getEquipmentUseRule(item);
+ const counter=item.consumable||{remaining:0,total:0};
+ const left=Math.min(counter.total,Math.max(0,counter.remaining));
+ const all=Math.max(0,counter.total);
+ const percent=all?Math.min(100,Math.round(left/all*100)):0;
+ const expanded=expandedConsumables.has(item.id);
+ const isSingle=rule?.uses===1;
+ const label=isSingle?'Unidades restantes':rule?.label==='cigarros'?'Cigarros restantes':rule?.label==='incensos'?'Incensos restantes':'Usos restantes';
+ const source=getVulcanItem(item.sourceId);
+ const effect=source?.origin==='mesa'?`${source.description} ${source.effect}`:VULCAN_ITEM_EFFECTS[source?.name]||item.notes||'Consumível de uso manual.';
+ const perUnit=rule?.uses||1;
+ const effectiveLoad=rule?.decreasingLoad?Math.max(0,(Number(item.load)||0)*item.quantity-(all-left)):(Number(item.load)||0)*item.quantity;
+ return `<article class="op-consumable-card ${expanded?'expanded':''} ${left===0?'empty':''}">
+ <button type="button" class="op-consumable-toggle" data-action="consumable-toggle" data-id="${esc(item.id)}" aria-expanded="${expanded?'true':'false'}" aria-label="${expanded?'Recolher':'Expandir'} ${esc(item.name)}">
+  <span class="op-consumable-head"><span class="op-consumable-identity"><strong>${esc(item.name)}</strong><small>${isSingle?'Consumível · unidade':`Consumível · ${perUnit} ${esc(rule?.label||'usos')} por ${rule?.label==='incensos'?'pacote':'item'}`} · PC ${fmtCost(item.cost)} · ${fmtLoad(effectiveLoad)} carga</small></span></span>
+  <span class="op-consumable-chevron" aria-hidden="true">${expanded?'⌃':'⌄'}</span>
+ </button>
+ <div class="op-consumable-summary"><span>${label}</span><strong>${isSingle?left:`${left} / ${all}`}</strong></div>
+ ${isSingle?'':`<div class="op-consumable-track" role="progressbar" aria-valuemin="0" aria-valuemax="${all}" aria-valuenow="${left}" aria-label="Usos restantes"><span style="width:${percent}%"></span></div>`}
+ ${left===0?'<span class="op-consumable-depleted">Esgotado</span>':''}
+ ${expanded?`<div class="op-consumable-detail">
+ <p>${esc(effect)}</p>
+ ${item.quantity>1&&perUnit>1?'<p class="hint">Registro antigo agrupado: o total é preservado. Novas compras ficam separadas por unidade.</p>':''}
+ <div class="op-consumable-controls"><button class="btn tiny" data-action="charges-change" data-id="${esc(item.id)}" data-delta="-1" ${left===0?'disabled':''}>− Usar</button><strong>${left}${isSingle?'':` / ${all}`}</strong><button class="btn tiny" data-action="charges-change" data-id="${esc(item.id)}" data-delta="1" ${left===all?'disabled':''}>+ Corrigir</button></div>
+ <p class="op-consumable-hint">Controle manual. Corrigir desfaz uso, não concede recursos novos.</p>
+ <div class="op-consumable-editor"><label><span>Nome</span><input data-kind="gear" data-item-id="${esc(item.id)}" data-prop="name" value="${esc(item.name)}"/></label><label><span>PC (un.)</span><input type="number" min="0" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="cost" value="${item.cost==null?'':esc(item.cost)}"/></label><label><span>Carga inicial (un.)</span><input type="number" step="0.5" min="0" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="load" value="${item.load==null?'':esc(item.load)}"/></label></div>
+ <label class="op-consumable-notes"><span>Observações</span><textarea rows="4" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="notes">${esc(item.notes)}</textarea></label>
+ <button class="btn tiny quiet danger-text" data-action="remove-gear" data-id="${esc(item.id)}">Remover do inventário</button>
+ </div>`:''}
+ </article>`;
+}
+function renderWeaponCard(item){
+ const expanded=expandedWeaponCards.has(item.id);
+ const editing=expanded&&editingWeaponCards.has(item.id);
+ const weapon=item.weapon||{};
+ const stats=weaponStats(weapon);
+ const fam=weapon.family==='fogo'?'Arma de Fogo':weapon.family==='disparo'?'Arma de Disparo':weapon.family==='branca'?'Arma Branca':stats?.family==='disparo'?'Arma de Disparo':stats?.family==='fogo'?'Arma de Fogo':'Arma Branca';
+ const hands=Number(weapon.hands||stats?.hands)===2?'Duas mãos':'Uma mão';
+ const prof=stats?.proficiency||weapon.proficiency||'Classificação não informada';
+ const attackSkill=stats?.skill||((weapon.attackKind==='ranged'||weapon.kind==='ranged')?'Pontaria':'Luta');
+ const attack=stats?(stats.attackBonus>=0?'+':'')+stats.attackBonus:'—';
+ const normal=stats?formatWeaponDamage(stats.normalDamage):'Consultar descrição';
+ const critical=stats?formatWeaponDamage(stats.criticalDamage):'Consultar descrição';
+ const damageType=weapon.damageType?({corte:'Corte',impacto:'Impacto',perfuracao:'Perfuração'}[weapon.damageType]||weapon.damageType):'';
+ const installed=WEAPON_MODS.filter(m=>Number(weapon.mods?.[m.id])>0);
+ const canBuy=WEAPON_MODS.filter(m=>canAddWeaponMod(weapon,m.id));
+ const detail=stats?`<div class="op-weapon-detail-row"><strong>Acerto crítico</strong><p>${esc(critical)}${Number(weapon.mods?.mira_laser)>0?' · Mira Laser: os dados podem diferir em exatamente 1, ambos com resultado 6 ou superior.':''}</p></div>`:'';
+ const annotations=String(item.notes||'')===weaponModDescription(weapon)?'':String(item.notes||'');
+ return `<article class="op-weapon-card ${expanded?'expanded':''}">
+  <button type="button" class="op-weapon-toggle" data-action="weapon-card-toggle" data-id="${esc(item.id)}" aria-expanded="${expanded?'true':'false'}" aria-label="${expanded?'Recolher':'Expandir'} arma ${esc(item.name)}">
+   <span class="op-weapon-heading"><strong>${esc(item.name||'Arma sem nome')}</strong><span aria-hidden="true" class="op-weapon-chevron">${expanded?'⌃':'⌄'}</span></span>
+   <span class="op-weapon-subtitle">${esc(fam)} · ${esc(prof)} · ${hands}${damageType?' · '+esc(damageType):''}</span>
+   <span class="op-weapon-stats"><span class="op-weapon-stat"><small>DANO</small><b>${esc(normal)}</b></span><span class="op-weapon-stat"><small>ATAQUE · ${esc(attackSkill.toUpperCase())}</small><b>${esc(attack)}</b></span></span>
+   ${stats?.rocket?`<span class="op-weapon-mod-count">Foguete: ${weapon.rocketLoaded===true?'carregado':'precisa recarregar'}</span>`:''}
+   ${installed.length?`<span class="op-weapon-mod-count">${installed.reduce((sum,m)=>sum+Number(weapon.mods[m.id]),0)} modificação(ões) aplicada(s)</span>`:''}
+  </button>
+  ${expanded?`<div class="op-weapon-detail">
+   <div class="op-weapon-tags"><span>${fmtCost(item.cost)} PC</span><span>${fmtLoad(item.load)} carga</span><span>Qtd. ${esc(item.quantity)}</span>${stats?.range?`<span>Alcance: ${esc(stats.range)}</span>`:''}${weapon.ammoType?`<span>Munição: ${esc(weapon.ammoType)}</span>`:''}</div>
+   ${stats?.rocket?`<div class="op-rocket-status"><strong>LANÇA-FOGUETES · ${weapon.rocketLoaded===true?'CARREGADO':'AGUARDANDO RECARGA'}</strong><p>Explosão: raio sugerido ${ROCKET_RULES.radius} m. Alvo principal sofre o dano do ataque; demais seres na área fazem Acrobacia DT ${ROCKET_RULES.acrobaticsDT}. Sucesso: metade do dano. Falha: dano completo. Recarregar exige uma ação.</p><div class="vulcan-toolbar">${weapon.rocketLoaded===true?`<button type="button" class="btn tiny" data-action="rocket-fire" data-id="${esc(item.id)}">Marcar disparo</button>`:`<button type="button" class="btn tiny" data-action="rocket-reload" data-id="${esc(item.id)}" ${current().gear.some(g=>g.ammo?.type==='Foguetes'&&g.ammo.remaining>0)?'':'disabled'}>Recarregar (gasta 1 foguete)</button>`}</div></div>`:''}
+   ${weapon.ammoType==='Cartuchos'?'<div class="op-weapon-detail-row"><strong>Alcance e dano dos Cartuchos</strong><p>Menos de 4,5 m: dano ×2. De 4,5 m até menos de 9 m: dano normal. A partir de 9 m: metade do dano (arredondada para baixo, antes da RD).</p></div>':''}
+   ${weapon.ammoType==='Balas Longas'?'<div class="op-weapon-detail-row"><strong>Balas Longas</strong><p>+2 de dano fixo já incluso no valor do card. Usar somente munição compatível.</p></div>':''}
+   ${detail}
+   <div class="op-weapon-detail-row"><strong>Modificações instaladas</strong>${installed.length?`<div class="op-weapon-mods">${installed.map(m=>`<div><b>${esc(m.name)}${Number(weapon.mods[m.id])>1?' II':''}</b><p>${esc(m.effect)}</p></div>`).join('')}</div>`:'<p>Nenhuma modificação instalada.</p>'}</div>
+   ${annotations?`<div class="op-weapon-detail-row op-weapon-notes"><strong>Descrição e observações</strong><p>${esc(annotations)}</p></div>`:''}
+   <div class="op-weapon-footer"><button type="button" class="btn tiny quiet" data-action="weapon-card-edit" data-id="${esc(item.id)}" aria-expanded="${editing?'true':'false'}">${editing?'Fechar edição':'Editar arma'}</button><button type="button" class="btn tiny quiet danger-text" data-action="remove-gear" data-id="${esc(item.id)}">Remover do inventário</button></div>
+   ${editing?`<div class="op-weapon-editor"><label><span>Nome</span><input maxlength="120" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="name" value="${esc(item.name)}"/></label><label><span>PC (un.)</span><input type="number" min="0" step="1" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="cost" value="${item.cost==null?'':esc(item.cost)}"/></label><label><span>Carga (un.)</span><input type="number" min="0" step="0.5" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="load" value="${item.load==null?'':esc(item.load)}"/></label><label class="op-weapon-editor-notes"><span>Observações completas</span><textarea rows="5" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="notes">${esc(item.notes)}</textarea></label>
+   ${canBuy.length?`<div class="op-weapon-mod-purchase"><strong>Adquirir outra modificação</strong><div class="vulcan-toolbar"><select data-mod-for="${esc(item.id)}">${canBuy.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}${Number(weapon.mods?.[m.id])===1&&m.max>1?' II':''} · ${m.cost} PC</option>`).join('')}</select><button class="btn tiny" data-action="weapon-mod-buy" data-id="${esc(item.id)}">Comprar modificação</button></div><small>O custo é descontado dos PC disponíveis. Os valores de dano e ataque são recalculados automaticamente.</small></div>`:''}</div>`:''}
+  </div>`:''}
+ </article>`;
+}
+function renderProtectionCard(item){
+ const expanded=expandedProtectionCards.has(item.id);
+ const editing=expanded&&editingProtectionCards.has(item.id);
+ const info=protectionCardDetails(item);
+ const equipped=isProtectionEquipped(item);
+ const compatible=PROTECTION_MODS.filter(m=>canAddProtectionMod(item,m.id));
+ const armorControl=info.kind==='armor'&&info.armorPoints?`<div class="op-armor-durability"><span class="op-armor-durability-label">Pontos restantes · ${info.armorPoints.current}/${info.armorPoints.max}</span><div class="op-armor-pips" role="group" aria-label="Pontos de Armadura restantes">${Array.from({length:info.armorPoints.max},(_,i)=>`<span class="${i<info.armorPoints.current?'active':''}" title="Ponto ${i+1}"></span>`).join('')}</div><div class="op-armor-durability-controls"><button type="button" class="btn tiny" data-action="armor-point-spend" data-id="${esc(item.id)}" ${info.armorPoints.current===0?'disabled':''}>− Gastar 1 ponto</button><button type="button" class="btn tiny quiet" data-action="armor-point-correct" data-id="${esc(item.id)}" ${info.armorPoints.current>=info.armorPoints.max?'disabled':''}>+ Corrigir</button></div><small>Cada ponto absorve até 10 de dano. Ao gastar o último, a proteção é inutilizada e sai do inventário.</small></div>`:'';
+ const details=info.kind==='shield'?`<div class="op-protection-shield-stats"><div><small>À DISTÂNCIA</small><b>${esc(info.shieldFar||'Consultar regra')}</b></div><div><small>CORPO A CORPO</small><b>${esc(info.shieldClose||'Consultar regra')}</b></div></div>`:
+   `<div class="op-protection-stat ${info.kind==='immunity'?'special':''}"><small>${esc(info.primaryLabel)}</small><b>${esc(info.primaryValue)}</b><span>${esc(info.subtitle)}</span></div>`;
+ return `<article class="op-protection-card ${expanded?'expanded':''} ${equipped?'equipped':'stored'}">
+ <div class="op-protection-equip-row"><span class="op-protection-equipped-status ${equipped?'active':''}">${equipped?(info.slot==='escudo'?'EMPUNHADO':'VESTIDA'):'GUARDADA'}</span><button type="button" class="btn tiny ${equipped?'quiet':''}" data-action="protection-equip-toggle" data-id="${esc(item.id)}" aria-pressed="${equipped?'true':'false'}">${equipped?(info.slot==='escudo'?'Guardar escudo':'Guardar'):(info.slot==='escudo'?'Empunhar escudo':'Vestir')}</button></div>
+ <button type="button" class="op-protection-toggle" data-action="protection-card-toggle" data-id="${esc(item.id)}" aria-expanded="${expanded?'true':'false'}" aria-label="${expanded?'Recolher':'Expandir'} proteção ${esc(item.name)}">
+  <span class="op-weapon-heading"><strong>${esc(item.name||'Proteção sem nome')}</strong><span class="op-weapon-chevron" aria-hidden="true">${expanded?'⌃':'⌄'}</span></span>
+  <span class="op-weapon-subtitle">Proteção · ${esc(info.slotLabel)}${equipped?' · Em uso':' · Sem efeito enquanto guardada'}</span>
+  ${details}
+  ${info.resistance.length?`<span class="op-protection-resistance">${info.resistance.map(r=>`<span>RD ${r.rd} · ${esc(r.type)}</span>`).join('')}</span>`:''}
+  ${info.installed.length?`<span class="op-protection-mod-count">${info.installed.length} modificação(ões) instalada(s)</span>`:''}
+ </button>
+ ${expanded?`<div class="op-protection-detail">
+  ${!equipped?'<p class="op-protection-stored-hint">Esta proteção está guardada: Armadura, RD, imunidade e defesa de escudo não estão ativas.</p>':''}
+  ${armorControl}
+  <div class="op-weapon-tags"><span>${fmtCost(item.cost)} PC</span><span>${fmtLoad(item.load)} carga</span><span>Qtd. ${esc(item.quantity)}</span></div>
+  ${info.mechanics?`<div class="op-weapon-detail-row"><strong>${info.kind==='armor'?'Efeito-base (antes das modificações)':'Proteção e funcionamento'}</strong><p>${esc(info.mechanics)}</p></div>`:''}
+  <div class="op-weapon-detail-row"><strong>Modificações instaladas</strong>
+    ${info.installed.length?`<div class="op-weapon-mods">${info.installed.map(m=>`<div><b>${esc(m.name)}${m.id==='isolante'?' · '+esc(item.modifications.isolante||'Fogo'):''}</b><p>${esc(m.detail)}</p></div>`).join('')}</div>`:'<p>Nenhuma modificação instalada.</p>'}
+  </div>
+  ${item.notes?`<div class="op-weapon-detail-row"><strong>Observações</strong><p>${esc(item.notes)}</p></div>`:''}
+  <div class="op-weapon-footer"><button type="button" class="btn tiny quiet" data-action="protection-card-edit" data-id="${esc(item.id)}" aria-expanded="${editing?'true':'false'}">${editing?'Fechar edição':'Editar proteção'}</button><button type="button" class="btn tiny quiet danger-text" data-action="remove-gear" data-id="${esc(item.id)}">Remover do inventário</button></div>
+  ${editing?`<div class="op-protection-editor"><label><span>Nome</span><input maxlength="120" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="name" value="${esc(item.name)}"/></label><label><span>PC (un.)</span><input type="number" min="0" step="1" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="cost" value="${item.cost==null?'':esc(item.cost)}"/></label><label><span>Carga (un.)</span><input type="number" min="0" step="0.5" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="load" value="${item.load==null?'':esc(item.load)}"/></label><label class="op-protection-notes"><span>Observações completas</span><textarea rows="5" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="notes">${esc(item.notes)}</textarea></label>
+   ${compatible.length?`<div class="op-protection-mod-purchase"><strong>Adquirir outra modificação</strong><div class="op-protection-mod-controls"><select aria-label="Modificação para a proteção" data-mod-for="${esc(item.id)}">${compatible.map(m=>`<option value="${esc(m.id)}">${esc(m.name)} · ${m.cost} PC</option>`).join('')}</select><label>Tipo de resistência (Isolante)<select data-isolation-for="${esc(item.id)}"><option>Fogo</option><option>Frio</option><option>Elétrico</option></select></label><button class="btn tiny" data-action="protection-mod-buy" data-id="${esc(item.id)}">Comprar modificação</button></div><small>PC descontados ao comprar. Leve e Reforçada são incompatíveis. O resumo é atualizado automaticamente.</small></div>`:''}
+  </div>`:''}
+ </div>`:''}
+ </article>`;
+}
+function renderGeneralItemCard(item){
+ const expanded=expandedGeneralCards.has(item.id);
+ const editing=expanded&&editingGeneralCards.has(item.id);
+ const source=getVulcanItem(item.sourceId);
+ const description=source?.origin==='mesa'?`${source.description||''}${source.effect?' '+source.effect:''}`:(VULCAN_ITEM_EFFECTS[source?.name]||'');
+ const isAmmo=Boolean(item.ammo);
+ const available=item.ammo?.remaining??0,total=item.ammo?.total??0;
+ const percent=total?Math.max(0,Math.min(100,Math.round(100*available/total))):0;
+ return `<article class="op-general-card ${expanded?'expanded':''}">
+  <button type="button" class="op-general-toggle" data-action="general-card-toggle" data-id="${esc(item.id)}" aria-expanded="${expanded?'true':'false'}" aria-label="${expanded?'Recolher':'Expandir'} ${esc(item.name)}">
+    <span class="op-general-heading"><strong>${esc(item.name||'Item sem nome')}</strong><span class="op-weapon-chevron" aria-hidden="true">${expanded?'⌃':'⌄'}</span></span>
+    <span class="op-general-subtitle">Quantidade: <b>×${esc(item.quantity)}</b></span>
+    ${isAmmo?`<span class="op-general-stock">Disparos restantes <strong>${available} / ${total}</strong></span><span class="op-consumable-track"><span style="width:${percent}%"></span></span>`:''}
+  </button>
+  ${expanded?`<div class="op-general-detail">
+   <div class="op-weapon-tags"><span>${esc(item.category||'Item comum')}</span><span>${fmtCost(item.cost)} PC por unidade</span><span>${fmtLoad(item.load)} carga por unidade</span><span>Qtd. ${esc(item.quantity)}</span></div>
+   ${description?`<div class="op-weapon-detail-row"><strong>Descrição e efeito</strong><p>${esc(description)}</p></div>`:''}
+   ${item.notes?`<div class="op-weapon-detail-row"><strong>Observações</strong><p>${esc(item.notes)}</p></div>`:''}
+   ${isAmmo?`<div class="op-general-ammo"><strong>Controle manual de munição</strong><div class="op-consumable-controls"><button type="button" class="btn tiny" data-action="ammo-change" data-id="${esc(item.id)}" data-delta="-1" ${available===0?'disabled':''}>− Disparar</button><b>${available} / ${total}</b><button type="button" class="btn tiny quiet" data-action="ammo-change" data-id="${esc(item.id)}" data-delta="1" ${available>=total?'disabled':''}>+ Corrigir</button></div><small>O controle não consome disparos automaticamente.</small></div>`:''}
+   <div class="op-weapon-footer"><button type="button" class="btn tiny quiet" data-action="general-card-edit" data-id="${esc(item.id)}" aria-expanded="${editing?'true':'false'}">${editing?'Fechar edição':'Editar item'}</button><button type="button" class="btn tiny quiet danger-text" data-action="remove-gear" data-id="${esc(item.id)}">Remover do inventário</button></div>
+   ${editing?`<div class="op-general-editor"><label><span>Nome</span><input maxlength="120" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="name" value="${esc(item.name)}"/></label><label><span>Quantidade</span><input type="number" min="0" max="9999" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="quantity" value="${item.quantity}" ${isAmmo?'readonly title="Adicione pacotes pela loja de munição"':''}/></label><label><span>PC (un.)</span><input type="number" min="0" step="1" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="cost" value="${item.cost==null?'':esc(item.cost)}"/></label><label><span>Carga (un.)</span><input type="number" min="0" step="0.5" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="load" value="${item.load==null?'':esc(item.load)}"/></label><label class="op-general-notes"><span>Observações completas</span><textarea rows="5" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="notes">${esc(item.notes)}</textarea></label></div>`:''}
+  </div>`:''}
+ </article>`;
 }
 function renderGearExtras(item){
  let html='';
@@ -418,8 +606,26 @@ function renderGearExtras(item){
   html+=`<div class="gear-extra"><strong>Proteção · modificações</strong>${Object.keys(item.modifications||{}).length?`<p class="hint">Instaladas: ${esc(Object.entries(item.modifications).map(([id,val])=>`${PROTECTION_MODS.find(m=>m.id===id)?.name||id}${typeof val==='string'?' ('+val+')':''}`).join(', '))}</p>`:''}${compatible.length?`<div class="vulcan-toolbar"><select class="equip-mod-select" data-mod-for="${esc(item.id)}">${compatible.map(m=>`<option value="${m.id}">${m.name} — ${m.cost} PC</option>`).join('')}</select><select data-isolation-for="${esc(item.id)}"><option>Fogo</option><option>Frio</option><option>Elétrico</option></select><button class="btn tiny" data-action="protection-mod-buy" data-id="${esc(item.id)}">Comprar modificação</button></div>`:'<p class="hint">Sem mais modificações compatíveis.</p>'}</div>`;
  }
  if(item.ammo){html+=`<div class="gear-extra"><strong>Reserva de ataques · ${item.ammo.remaining} / ${item.ammo.total}</strong> ${item.ammo.remaining===0?tag('Esgotado','soft'):''}<div class="vulcan-toolbar"><button class="btn tiny" data-action="ammo-change" data-id="${esc(item.id)}" data-delta="-1">− 1 ataque</button><button class="btn tiny" data-action="ammo-change" data-id="${esc(item.id)}" data-delta="1">+ 1 ataque</button></div><p class="hint">${esc(item.notes)}</p></div>`;}
- if(item.consumable){html+=`<div class="gear-extra"><strong>Aplicações · ${item.consumable.remaining} / ${item.consumable.total}</strong><div class="vulcan-toolbar"><button class="btn tiny" data-action="charges-change" data-id="${esc(item.id)}" data-delta="-1">− 1 aplicação</button><button class="btn tiny" data-action="charges-change" data-id="${esc(item.id)}" data-delta="1">+ 1 aplicação</button></div></div>`;}
+ // Consumíveis agora usam card próprio, com contador e detalhes ao expandir.
  return html;
+}
+function renderProtectionPurchaseOptions(item){
+ if(!item||item.category!=='Proteções')return '';
+ const base=planProtectionPurchase(item,[],catalogIsolationType);
+ if(!base)return '';
+ const selected=catalogProtectionMods.filter(id=>PROTECTION_MODS.some(m=>m.id===id));
+ const preview=planProtectionPurchase(item,selected,catalogIsolationType);
+ const valid=preview||base;
+ const detail=protectionCardDetails(valid);
+ const total=Number(valid.cost)||0;
+ return `<div class="op-catalog-protection"><div class="op-catalog-protection-head"><strong>Modificações na compra (opcional)</strong><small>Você também pode comprar outras modificações depois, no inventário.</small></div>
+ ${PROTECTION_MODS.filter(m=>canAddProtectionMod(base,m.id)).map(m=>{
+   const checked=selected.includes(m.id);
+   const allowed=checked||Boolean(planProtectionPurchase(item,[...selected,m.id],catalogIsolationType));
+   return `<label class="op-catalog-protection-option ${allowed?'':'unavailable'}"><input type="checkbox" data-catalog-protection-mod="${esc(m.id)}" ${checked?'checked':''} ${allowed?'':'disabled'}/><span><b>${esc(m.name)} <em>+${m.cost} PC</em></b><small>${esc(m.effect)}</small></span></label>`;
+ }).join('')}
+ ${selected.includes('isolante')?`<label class="op-catalog-isolation">Isolante — tipo de dano<select data-catalog-isolation><option ${catalogIsolationType==='Fogo'?'selected':''}>Fogo</option><option ${catalogIsolationType==='Frio'?'selected':''}>Frio</option><option ${catalogIsolationType==='Elétrico'?'selected':''}>Elétrico</option></select></label>`:''}
+ <div class="op-catalog-protection-summary"><span>Proteção-base: ${fmtCost(item.cost)} PC</span><span>Modificações: ${fmtCost(total-(Number(item.cost)||0))} PC</span><strong>Total: ${fmtCost(total)} PC · ${fmtLoad(valid.load)} carga</strong>${detail.kind==='armor'?`<span>${esc(detail.primaryValue)} Pontos de Armadura · 10 dano por ponto</span>`:''}</div></div>`;
 }
 function renderGear(c){
  if(c.ruleset!=='vulcan')return renderLegacyGear(c);
@@ -437,10 +643,11 @@ function renderGear(c){
  <div class="vulcan-catalog-controls"><label class="input-group"><span>Categoria</span><select data-catalog-category><option value="Todos">Todas</option>${EQUIPMENT_CATEGORIES.map(cat=>`<option value="${esc(cat)}" ${cat===catalogCategory?'selected':''}>${esc(cat)}</option>`).join('')}</select></label>
  <label class="input-group"><span>Item</span><select data-catalog-item>${catalog.map(i=>`<option value="${esc(i.id)}" ${catalogItem?.id===i.id?'selected':''}>${esc(i.name)} · PC ${fmtCost(i.cost)} · ${fmtLoad(i.load)} esp.</option>`).join('')}</select></label></div>
  ${catalogItem?`<div class="vulcan-catalog-detail"><strong>${esc(catalogItem.name)}</strong> · PC ${fmtCost(catalogItem.cost)} · ${fmtLoad(catalogItem.load)} esp. · ${catalogItem.origin==='mesa'?'regra da mesa':`pág. ${catalogItem.sourcePage}`}${catalogItem.origin==='mesa'?`<p>${esc(catalogItem.description)}</p><p class="protection-mechanics"><strong>Regra:</strong> ${esc(catalogItem.effect)}</p>`:`<p>${esc(VULCAN_ITEM_EFFECTS[catalogItem.name]||'Descrição ainda não encontrada no PDF. Consulte a página indicada.')}</p>`}</div>`:''}
+ ${renderProtectionPurchaseOptions(catalogItem)}
  <div class="vulcan-toolbar"><button class="btn primary" data-action="catalog-add">+ Adicionar ao inventário</button><button class="btn quiet" data-action="catalog-buy">Comprar usando PC</button><button class="btn quiet" data-action="add-gear">+ Item personalizado</button></div>
- <p class="hint">Itens gerais do PDF Vulcan e equipamentos aprovados pela mesa. Proteções para o tronco não devem ser sobrepostas. Escudos exigem empunhadura. Efeitos defensivos são descritivos; carga e PC são calculados no inventário. Potes têm quatro aplicações manuais.</p></section>
+ <p class="hint">Itens gerais do PDF Vulcan e equipamentos aprovados pela mesa. Proteções para o tronco não devem ser sobrepostas. Escudos exigem empunhadura. Pontos de Armadura são gastos manualmente: cada ponto absorve até 10 de dano; ao gastar o último, a proteção se perde. Carga e PC são calculados no inventário. Potes têm quatro aplicações manuais.</p></section>
  <section class="panel"><div class="panel-header"><div><span class="kicker">MOCHILA</span><h2>Equipamentos de ${esc(c.identity.name||'personagem')}</h2></div>${tag(`${c.gear.length} registros`)}</div>
- ${c.gear.length?`<div class="vulcan-gear-list">${c.gear.map(item=>`<div class="vulcan-gear-entry"><div class="vulcan-gear-top"><input class="vulcan-gear-name" placeholder="Nome do item" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="name" value="${esc(item.name)}"/><button class="btn icon-btn" data-action="remove-gear" data-id="${esc(item.id)}" title="Remover item (não devolve PC automaticamente)">×</button></div><div class="vulcan-gear-fields"><label><span>Qtd.</span><input type="number" min="0" max="9999" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="quantity" value="${esc(item.quantity)}" ${item.weapon||item.protectionSlot||item.ammo||item.consumable?'readonly title="Para obter mais, compre ou adicione outra unidade pelo catálogo"':''}/></label><label><span>PC (un.)</span><input type="number" min="0" step="1" placeholder="Variável" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="cost" value="${item.cost==null?'':esc(item.cost)}"/></label><label><span>Carga (un.)</span><input type="number" min="0" step="0.5" placeholder="Especial" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="load" value="${item.load==null?'':esc(item.load)}"/></label><span class="vulcan-category">${esc(item.category||'Livre')}</span></div><input class="vulcan-gear-notes" placeholder="Descrição, propriedades, munição, efeito..." data-kind="gear" data-item-id="${esc(item.id)}" data-prop="notes" value="${esc(item.notes)}"/>${renderGearExtras(item)}${item.sourceId?`<small class="hint">Referência: ${esc(getVulcanItem(item.sourceId)?.category||'Equipamento geral')} ${getVulcanItem(item.sourceId)?.sourcePage?'· página '+getVulcanItem(item.sourceId).sourcePage:'· regra da mesa'}</small>`:''}</div>`).join('')}</div>`:'<div class="empty-state"><strong>Inventário vazio</strong><p>Escolha um item no catálogo ou cadastre um item próprio.</p></div>'}</section></div>`;
+ ${c.gear.length?`<div class="vulcan-gear-list">${c.gear.map(item=>item.consumable?renderConsumableCard(item):item.weapon?renderWeaponCard(item):item.category==='Proteções'&&(item.protectionSlot||getVulcanItem(item.sourceId)?.slot)?renderProtectionCard(item):renderGeneralItemCard(item)).join('')}</div>`:'<div class="empty-state"><strong>Inventário vazio</strong><p>Escolha um item no catálogo ou cadastre um item próprio.</p></div>'}</section></div>`;
 }
 function renderNotes(c){return `<div class="stack"><section class="panel"><div class="panel-header"><div><span class="kicker">ANTECEDENTES</span><h2>História do personagem</h2></div></div>${textarea('História, motivações e conexões','history',c.history,8)}</section><section class="panel"><div class="panel-header"><div><span class="kicker">CAMPANHA</span><h2>Anotações e condições</h2></div></div>${textarea('Condições, ferimentos e efeitos ativos','conditions',c.conditions,4)}${textarea('Anotações livres','notes',c.notes,8)}</section></div>`;}
 function updateByPath(obj,path,value){const parts=path.split('.');let next=obj;for(let i=0;i<parts.length-1;i++){if(!next[parts[i]])return;next=next[parts[i]];}const key=parts.at(-1);next[key]=value;}
@@ -463,14 +670,13 @@ function roll(die,label){
  const array=new Uint32Array(1);let n;if(crypto?.getRandomValues){crypto.getRandomValues(array);n=1+array[0]%die;}else n=1+Math.floor(Math.random()*die);
  lastRoll=`${label}: d${die} → ${n}`;for(const id of ['roll-display','op-last-roll']){const display=document.getElementById(id);if(display)display.textContent=lastRoll;}toast(`🎲 ${lastRoll} (rolagem local)`);
 }
-root.addEventListener('input',e=>{if(e.target.matches('.op-relation-description textarea'))resizeRelationDescription(e.target);if(e.target.matches('[data-weapon-name]')){weaponCustomName=e.target.value;const preview=root.querySelector('.weapon-preview>strong');if(preview)preview.textContent=weaponCustomName||'Arma personalizada';return;}if(e.target.matches('[data-crop]')&&avatarCrop){avatarCrop[e.target.dataset.crop]=Number(e.target.value);drawAvatarCrop();return;}const input=e.target.closest('input[data-bind],textarea[data-bind],select[data-bind],input[data-kind],textarea[data-kind],select[data-kind]');if(input&&input.tagName!=='SELECT')editInput(input);});
+root.addEventListener('input',e=>{if(e.target.matches('.op-relation-description textarea'))resizeRelationDescription(e.target);if(e.target.matches('[data-weapon-name]')){weaponCustomName=e.target.value;const preview=root.querySelector('[data-weapon-preview-name]');if(preview)preview.textContent=weaponCustomName||'Arma personalizada';return;}if(e.target.matches('[data-crop]')&&avatarCrop){avatarCrop[e.target.dataset.crop]=Number(e.target.value);drawAvatarCrop();return;}const input=e.target.closest('input[data-bind],textarea[data-bind],select[data-bind],input[data-kind],textarea[data-kind],select[data-kind]');if(input&&input.tagName!=='SELECT')editInput(input);});
 root.addEventListener('change',e=>{
  const el=e.target;
  if(el.matches('[data-move-folder]')){current().folder=el.value;queueSave();render();return;}
- if(el.matches('[data-weapon-family]')){weaponFamily=el.value;render();return;}
- if(el.matches('[data-weapon-damage-type]')){weaponDamageType=el.value;render();return;}
+ if(el.matches('[data-weapon-family]')){weaponFamily=el.value;weaponModSelection={};if(weaponFamily==='disparo'){weaponHands='2';weaponAmmoType='Flechas';}else weaponAmmoType='';render();return;}
+ if(el.matches('[data-weapon-damage-type]')){weaponDamageType=el.value;weaponModSelection={};render();return;}
  if(el.matches('[data-ammo-modification]')){ammoModification=el.value;render();return;}
- if(el.matches('[data-prep-calibre]')){prepCalibre=el.value;render();return;}
  if(el.matches('[data-prep-modification]')){prepModification=el.value;render();return;}
  if(el.matches('[data-diligente-skill]')){
   const c=current();if(c.occupation!=='diligente')return;
@@ -478,16 +684,25 @@ root.addEventListener('change',e=>{
   if(skill.die<6&&derive(c).skillLeft<1){toast('Pontos de treinamento insuficientes para Diligente.',true);render();return;}
   c.vocationSkillChoice=skill.id;if(skill.die<6)skill.die=6;queueSave();render();toast('Perícia escolhida e requisito de Diligente preparado.');return;
  }
- if(el.matches('[data-weapon-example]')){weaponExampleId=el.value;const ex=VULCAN_WEAPON_EXAMPLES.find(w=>w.id===weaponExampleId);if(ex){weaponKind=ex.kind;weaponAmmoType=ex.ammoType||'';}render();return;}
- if(el.matches('[data-weapon-kind]')){weaponKind=el.value;render();return;}
- if(el.matches('[data-weapon-proficiency]')){weaponProficiency=el.value;render();return;}
- if(el.matches('[data-weapon-hands]')){weaponHands=el.value;render();return;}
- if(el.matches('[data-weapon-firearm]')){weaponFirearm=el.checked;render();return;}
- if(el.matches('[data-weapon-ammo-type]')){weaponAmmoType=el.value;render();return;}
- if(el.matches('[data-ammo-type]')){ammoType=el.value;if(!['Balas','Flechas'].includes(ammoType))ammoModification='comum';render();return;}
+ if(el.matches('[data-weapon-proficiency]')){weaponProficiency=el.value;weaponModSelection={};if(weaponProficiency!=='Improvisada'&&weaponFamily==='disparo')weaponHands='2';if(weaponAmmoType&&!weaponAmmoChoices(weaponFamily,weaponProficiency,weaponHands).includes(weaponAmmoType))weaponAmmoType='';render();return;}
+ if(el.matches('[data-weapon-hands]')){weaponHands=el.value;if(weaponAmmoType&&!weaponAmmoChoices(weaponFamily,weaponProficiency,weaponHands).includes(weaponAmmoType))weaponAmmoType='';render();return;}
+ if(el.matches('[data-weapon-attack-kind]')){weaponAttackKind=el.value;render();return;}
+ if(el.matches('[data-weapon-mod]')){const id=el.dataset.weaponMod,stage=Number(el.dataset.modStage)||1;const previous=Number(weaponModSelection[id])||0;const next=el.checked?stage:(stage===1?0:Math.min(previous,1));if(next)weaponModSelection[id]=next;else delete weaponModSelection[id];render();return;}
+ if(el.matches('[data-weapon-ammo-type]')){weaponAmmoType=el.value;if(weaponAmmoType==='Foguetes')delete weaponModSelection.calibre_grosso;render();return;}
+ if(el.matches('[data-ammo-type]')){ammoType=el.value;if(!['Balas','Flechas'].includes(ammoType))ammoModification='comum';if(ammoType==='Balas'&&!WEAPON_AMMO_CALIBRES.includes(ammoCalibre))ammoCalibre='Curto';render();return;}
  if(el.matches('[data-ammo-calibre]')){ammoCalibre=el.value;render();return;}
- if(el.matches('[data-catalog-category]')){catalogCategory=el.value;catalogSelected='';render();return;}
- if(el.matches('[data-catalog-item]')){catalogSelected=el.value;render();return;}
+ if(el.matches('[data-catalog-category]')){catalogCategory=el.value;catalogSelected='';catalogProtectionMods=[];catalogIsolationType='Fogo';render();return;}
+ if(el.matches('[data-catalog-item]')){catalogSelected=el.value;catalogProtectionMods=[];catalogIsolationType='Fogo';render();return;}
+ if(el.matches('[data-catalog-isolation]')){catalogIsolationType=el.value;render();return;}
+ if(el.matches('[data-catalog-protection-mod]')){
+   const id=el.dataset.catalogProtectionMod;
+   const selected=root.querySelector('[data-catalog-item]')?.value;
+   const reference=getVulcanItem(selected);
+   const tentative=el.checked?[...catalogProtectionMods,id]:catalogProtectionMods.filter(x=>x!==id);
+   if(!planProtectionPurchase(reference,tentative,catalogIsolationType))toast('Essa modificação é incompatível com a seleção atual.',true);
+   else catalogProtectionMods=tentative;
+   render();return;
+ }
  if(el.matches('[data-vulcan-talent]')){const c=current();const id=el.dataset.vulcanTalent;
    if(el.checked&&!c.vulcanTalents.includes(id))c.vulcanTalents.push(id);
    if(!el.checked){c.vulcanTalents=c.vulcanTalents.filter(v=>v!==id);c.vulcanUpgrades=c.vulcanUpgrades.filter(v=>v!==id);}
@@ -604,47 +819,93 @@ root.addEventListener('click',e=>{
  if(action==='catalog-add'||action==='catalog-buy'){
   const selected=root.querySelector('[data-catalog-item]')?.value;
   const item=getVulcanItem(selected);if(!item)return toast('Selecione um item do catálogo.',true);
+  const protection=item.category==='Proteções'?planProtectionPurchase(item,catalogProtectionMods,catalogIsolationType,makeId()):null;
+  if(item.category==='Proteções'&&!protection)return toast('Verifique a compatibilidade das modificações.',true);
+  const totalCost=protection?protection.cost:item.cost;
   if(action==='catalog-buy'){
     if(item.cost==null)return toast('Este item tem custo variável; ajuste os PC manualmente.',true);
-    if(c.economy.pcCurrent<item.cost)return toast('PC insuficientes para comprar este item.',true);
-    c.economy.pcCurrent-=item.cost;
+    if(c.economy.pcCurrent<totalCost)return toast('PC insuficientes para comprar este item com suas modificações.',true);
+    c.economy.pcCurrent-=totalCost;
   }
-  const existing=c.gear.find(g=>g.sourceId===item.id&&!g.protectionSlot);
-  if(existing&&item.charges&&existing.consumable)addConsumablePot(existing);
-  else if(existing)existing.quantity+=1;
-  else c.gear.push({id:makeId(),name:item.name,quantity:1,notes:item.origin==='mesa'?`${item.description} Regra: ${item.effect}`:'',sourceId:item.id,category:item.category,cost:item.cost,load:item.load,protectionSlot:item.slot||'',modifications:{},consumable:item.charges?{remaining:item.charges,total:item.charges}:null});
-  queueSave();render();toast(action==='catalog-buy'?`Comprado: ${item.name} (${item.cost} PC).`:`Adicionado: ${item.name}.`);
+  if(protection)c.gear.push(protection);
+  else addCatalogEquipment(c.gear,item,makeId());
+  // A seleção é temporária; cada compra cria sua própria proteção individual.
+  catalogProtectionMods=[];catalogIsolationType='Fogo';
+  queueSave();render();toast(action==='catalog-buy'?`Comprado: ${item.name} (${totalCost} PC).`:`Adicionado: ${item.name}.`);
  }
 
+ if(action==='ammo-prep-toggle'){ammoPreparationOpen=!ammoPreparationOpen;render();return;}
  if(action==='weapon-add'||action==='weapon-buy'){
-  const example=VULCAN_WEAPON_EXAMPLES.find(w=>w.id===weaponExampleId);
-  const family=example?.family||weaponFamily,damageType=example?.damageType||weaponDamageType;
-  const stats=weaponStats({proficiency:weaponProficiency,hands:weaponHands,family,damageType});
-  if(!stats)return toast('Selecione a classificação e a empunhadura da arma.',true);
-  const name=String(example?.name||weaponCustomName||'').trim();if(!name)return toast('Informe o nome da arma.',true);
-  if(action==='weapon-buy'&&c.economy.pcCurrent<stats.cost)return toast('PC insuficientes para comprar esta arma.',true);
-  if(action==='weapon-buy')c.economy.pcCurrent-=stats.cost;
-  const weapon={family,kind:stats.kind,proficiency:stats.proficiency,hands:stats.hands,damageType:stats.damageType,ammoType:weaponAmmoType||'',mods:{}};
-  const note=weaponModDescription(weapon)+(example?.effect?' · Efeito: '+example.effect:'');
-  c.gear.push({id:makeId(),name:name.slice(0,120),quantity:1,notes:note.slice(0,2000),sourceId:'',category:'Armas',cost:stats.cost,load:stats.load,weapon});
-  queueSave();render();toast(action==='weapon-buy'?`Arma comprada: ${name}.`:`Arma adicionada: ${name}.`);
+  const configured=currentWeaponConfig();
+  if(!configured)return toast('Escolha uma combinação válida de arma.',true);
+  const {weapon,stats,totalCost}=configured;
+  const name=String(weaponCustomName||'').trim();if(!name)return toast('Informe o nome da arma.',true);
+  if(action==='weapon-buy'&&c.economy.pcCurrent<totalCost)return toast('PC insuficientes para comprar esta arma modificada.',true);
+  if(action==='weapon-buy')c.economy.pcCurrent-=totalCost;
+  weapon.ammoType=weapon.proficiency==='Improvisada'?'':weaponAmmoType||'';
+  const note=weaponModDescription(weapon);
+  c.gear.push({id:makeId(),name:name.slice(0,120),quantity:1,notes:note.slice(0,2000),sourceId:'',category:'Armas',cost:totalCost,load:stats.load,weapon});
+  queueSave();render();toast(action==='weapon-buy'?`Arma comprada: ${name} (${totalCost} PC).`:`Arma adicionada: ${name}.`);
  }
  if(action==='ammo-add'||action==='ammo-buy'){
   const pack=ammoPack({type:ammoType,calibre:ammoCalibre,modification:ammoModification});if(!pack)return toast('Tipo de munição inválido.',true);
   if(action==='ammo-buy'&&c.economy.pcCurrent<pack.cost)return toast('PC insuficientes para a munição.',true);
   if(action==='ammo-buy')c.economy.pcCurrent-=pack.cost;
   const existing=c.gear.find(g=>g.ammo&&g.ammo.type===pack.type&&g.ammo.calibre===pack.calibre&&g.ammo.modification===pack.modification);
-  if(existing)addAmmoPack(existing);
+  if(existing)addAmmoPack(existing,pack);
   else c.gear.push(createAmmoEntry(pack,makeId()));
   queueSave();render();toast(action==='ammo-buy'?`Munição comprada: ${pack.name}.`:`Munição adicionada: ${pack.name}.`);
  }
+ if(action==='rocket-reload'||action==='rocket-fire'){
+  const gun=c.gear.find(g=>g.id===id);
+  if(!gun?.weapon||gun.weapon.ammoType!=='Foguetes'||!weaponStats(gun.weapon)?.rocket)return;
+  if(action==='rocket-fire'){
+   if(gun.weapon.rocketLoaded!==true)return;
+   gun.weapon.rocketLoaded=false;queueSave();render();toast('Foguete disparado. Recarregue (uma ação) antes do próximo ataque.');return;
+  }
+  if(gun.weapon.rocketLoaded===true)return;
+  const reserve=c.gear.find(g=>g.ammo?.type==='Foguetes'&&g.ammo.remaining>0);
+  if(!reserve)return toast('Sem foguetes disponíveis nas reservas.',true);
+  changeAmmo(reserve,-1);gun.weapon.rocketLoaded=true;queueSave();render();toast('Foguete carregado: 1 munição consumida da reserva e uma ação de recarga necessária.');return;
+ }
+ if(action==='weapon-card-toggle'){if(expandedWeaponCards.has(id)){expandedWeaponCards.delete(id);editingWeaponCards.delete(id);}else expandedWeaponCards.add(id);render();return;}
+ if(action==='weapon-card-edit'){expandedWeaponCards.add(id);if(editingWeaponCards.has(id))editingWeaponCards.delete(id);else editingWeaponCards.add(id);render();return;}
+ if(action==='protection-card-toggle'){if(expandedProtectionCards.has(id)){expandedProtectionCards.delete(id);editingProtectionCards.delete(id);}else expandedProtectionCards.add(id);render();return;}
+ if(action==='protection-card-edit'){expandedProtectionCards.add(id);if(editingProtectionCards.has(id))editingProtectionCards.delete(id);else editingProtectionCards.add(id);render();return;}
+ if(action==='protection-equip-toggle'){
+  const item=c.gear.find(x=>x.id===id);
+  if(!item)return;
+  const equip=!isProtectionEquipped(item);
+  const result=setProtectionEquipped(c.gear,id,equip);
+  if(!result.ok)return toast('Esta proteção não pode ser vestida (verifique os Pontos de Armadura).',true);
+  queueSave();render();
+  toast(equip?(result.unequipped.length?`${item.name} em uso. Guardados automaticamente: ${result.unequipped.join(', ')}.`:`${item.name} em uso.`):`${item.name} guardado.`);
+  return;
+ }
+ if(action==='general-card-toggle'){if(expandedGeneralCards.has(id)){expandedGeneralCards.delete(id);editingGeneralCards.delete(id);}else expandedGeneralCards.add(id);render();return;}
+ if(action==='general-card-edit'){expandedGeneralCards.add(id);if(editingGeneralCards.has(id))editingGeneralCards.delete(id);else editingGeneralCards.add(id);render();return;}
+
+ if(action==='armor-point-spend'||action==='armor-point-correct'){
+   const item=c.gear.find(x=>x.id===id);
+   if(!item)return;
+   if(action==='armor-point-correct'){
+     if(correctArmorPoint(item)){queueSave();render();}return;
+   }
+   const state=protectionCardDetails(item).armorPoints;
+   if(!state||state.current<1)return;
+   if(state.current===1&&!confirm(`Gastar o último ponto de Armadura de "${item.name}"? A proteção será inutilizada e removida do inventário. Esta ação não devolve PC.`))return;
+   const result=spendArmorPoint(item);
+   if(result.destroyed){c.gear=c.gear.filter(x=>x.id!==id);expandedProtectionCards.delete(id);editingProtectionCards.delete(id);toast(`${item.name} inutilizado: último ponto de Armadura gasto.`);}
+   if(result.ok){queueSave();render();}return;
+ }
+ if(action==='consumable-toggle'){if(expandedConsumables.has(id))expandedConsumables.delete(id);else expandedConsumables.add(id);render();return;}
  if(action==='ammo-change'||action==='charges-change'){
   const item=c.gear.find(g=>g.id===id),delta=Number(button.dataset.delta)||0;
-  const changed=action==='ammo-change'?changeAmmo(item,delta):changeCharges(item,delta);
+  const changed=action==='ammo-change'?changeAmmo(item,delta):changeEquipmentUses(item,delta);
   if(changed){queueSave();render();}return;
  }
  if(action==='arrow-prepare'){
-  const result=prepareArrow(c.gear,prepCalibre,prepModification,makeId());
+  const result=prepareArrow(c.gear,'Único',prepModification,makeId());
   if(!result.ok)return toast(result.reason,true);
   queueSave();render();toast(`Preparada: ${result.name}.`);return;
  }
@@ -658,7 +919,7 @@ root.addEventListener('click',e=>{
   const iso=[...root.querySelectorAll('[data-isolation-for]')].find(el=>el.dataset.isolationFor===id)?.value||'Fogo';
   const success=action==='weapon-mod-buy'?addWeaponMod(item,mod.id):applyProtectionMod(item,mod.id,iso);
   if(!success)return toast('Modificação incompatível com o equipamento.',true);
-  if(action==='protection-mod-buy'){item.cost=(Number(item.cost)||0)+mod.cost;item.notes=(item.notes+' · '+mod.name+(mod.id==='isolante'?' ('+iso+')':'')+': '+mod.effect).slice(0,2000);}
+  if(action==='protection-mod-buy'){item.cost=(Number(item.cost)||0)+mod.cost;/* As descrições ficam no painel de modificações, sem duplicar as observações pessoais. */}
   c.economy.pcCurrent-=mod.cost;queueSave();render();toast(`Modificação ${mod.name} adquirida por ${mod.cost} PC.`);return;
  }
  if(action==='add-custom-ability'){c.customAbilities.push({id:makeId(),name:'',description:''});queueSave();render();}

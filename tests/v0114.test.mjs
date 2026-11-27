@@ -52,10 +52,10 @@ test('v0.1.14: crítico com Calibre Grosso usa RA + RB + RB; pode combinar com M
 });
 test('v0.1.14: munições curtas, longas, flechas comuns/explosivas custam corretamente',()=>{
  for(const [type,calibre,modification,cost,uses] of [
-  ['Balas','Curto','comum',0,10],['Balas','Grosso','comum',1,5],
-  ['Balas','Curto','explosiva',2,10],['Balas','Grosso','explosiva',3,5],
-  ['Flechas','Curto','comum',1,10],['Flechas','Grosso','comum',1,5],
-  ['Flechas','Curto','explosiva',3,10],['Flechas','Grosso','explosiva',3,5]
+  ['Balas','Curto','comum',0,10],['Balas','Grosso','comum',1,10],
+  ['Balas','Curto','explosiva',2,10],['Balas','Grosso','explosiva',3,10],
+  ['Flechas','Curto','comum',1,10],['Flechas','Grosso','comum',1,10],
+  ['Flechas','Curto','explosiva',3,10],['Flechas','Grosso','explosiva',3,10]
  ]){const p=ammoPack({type,calibre,modification});assert.ok(p);assert.equal(p.cost,cost);assert.equal(p.uses,uses);assert.equal(p.load,1);}
  assert.match(ammoPack({type:'Balas',calibre:'Grosso'}).name,/Balas Longas/);
  assert.equal(ammoPack({type:'Cartuchos',calibre:'Curto',modification:'explosiva'}),null);

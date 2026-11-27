@@ -1,37 +1,54 @@
-# Atualizar a Ficha OP II para v0.1.14 no GitHub
+# Publicar a Ficha OP II v0.1.15 no GitHub
 
-Repositório: https://github.com/Cerolazkto/Fichas-OP-II
+Repositório: https://github.com/Cerolazkto/Fichas-OP-II  
+Manifesto que não muda de endereço: https://cerolazkto.github.io/Fichas-OP-II/manifest.json
 
-## Antes de substituir os arquivos
+**Este ZIP foi criado e testado aqui, mas o push ao GitHub NÃO foi efetuado**, porque esta sessão não tem acesso autenticado ao repositório e não consegue alcançar o servidor GitHub. Para colocar a atualização no ar, faça a publicação local no Windows.
 
-1. Abra sua extensão atual, exporte um backup **JSON de todas as fichas** e guarde fora do repositório.
-2. Localize no Windows a pasta do repositório que contém `.git` e `package.json`.
-3. Abra essa pasta no VS Code e execute `git status`. Se você tiver alterações locais não enviadas, salve-as em um commit ou backup antes de substituir os arquivos.
-4. Baixe e extraia `Ficha_OP2_v0.1.14_GITHUB.zip`. Abra a pasta `Ficha_OP2_v0.1.14_GITHUB` extraída e **copie seu conteúdo** para a pasta do seu repositório, confirmando substituição dos arquivos que já existirem. Copie a pasta `.github` também. **Não apague nem substitua a pasta `.git` do repositório.** O ZIP não contém `.git`.
+## 1. Preservar fichas e alterações locais
 
-## Testar e publicar
+Antes de qualquer mudança, abra a extensão em uso e escolha **Exportar JSON** de todas as fichas. Guarde esse arquivo fora do repositório.
 
-No terminal PowerShell do VS Code, dentro da pasta do repositório:
+No terminal PowerShell do VS Code, dentro de `C:\Users\Leonardo\Documents\GitHub\Fichas-OP-II`:
 
 ```powershell
+git status
 git switch main
-git pull origin main
+git pull --ff-only origin main
+```
+
+Se houver alterações suas ainda não salvas, não descarte nada: faça commit, stash ou backup antes de prosseguir. Se o `pull` não funcionar, resolva a situação antes de substituir arquivos.
+
+## 2. Atualizar o código
+
+Extraia o ZIP **Ficha_OPII_v0.1.15_COMPLETA_PARA_GITHUB.zip**. Entre na pasta extraída `Ficha_OPII_v0.1.15_COMPLETA_PARA_GITHUB` e copie **os arquivos e a pasta `.github`** para a raiz do seu repositório local. Confirme a substituição dos arquivos antigos. **Não apague nem substitua a pasta `.git`.** O ZIP não contém `.git` nem dados privados de personagem.
+
+## 3. Testar e publicar
+
+No mesmo terminal:
+
+```powershell
 npm.cmd test
 npm.cmd run build
+npm.cmd run dev
+```
+
+Confira a extensão no navegador em `http://localhost:5173/`. Se estiver tudo certo, pare o servidor com `Ctrl+C` e execute:
+
+```powershell
 git status
-git add .
-git commit -m "feat: lancar Ficha OP II v0.1.14 com modificacoes e protecoes"
+git add -A
+git diff --cached --stat
+git commit -m "feat: publicar Ficha OP II v0.1.15 com municoes e equipamentos"
 git push origin main
 ```
 
-**Atenção:** confira `git status` antes de `git add .` se a pasta tiver outros trabalhos em andamento. A atualização não deve incluir backups dos personagens ou qualquer credencial.
+**Revise o `git status` e o `git diff --cached --stat` antes do commit** para evitar incluir backups JSON, senhas, tokens ou arquivos que não pertencem à extensão. Se algum teste falhar, corrija o problema antes de publicar.
 
-## Conferir o deploy
+## 4. Verificar GitHub Pages
 
-Abra **Actions** no repositório e verifique se o workflow `Publicar Ficha OP II no GitHub Pages` terminou com sucesso. A extensão ficará disponível no mesmo manifesto de sempre:
+Depois do push, abra o repositório → **Actions** e verifique o workflow **Publicar Ficha OP II no GitHub Pages**. Se ainda não estiver configurado, use **Settings → Pages → Source → GitHub Actions**.
 
-https://cerolazkto.github.io/Fichas-OP-II/manifest.json
+O endereço público do manifesto continua exatamente o mesmo. Não será preciso reinstalar a extensão no Owlbear Rodeo; basta aguardar o site publicar a versão nova.
 
-Se o GitHub Pages não estiver configurado, selecione **Settings → Pages → Build and deployment → Source → GitHub Actions** e execute o workflow. Em caso de erro nos testes, não force o push nem omita testes: anote a mensagem para diagnóstico.
-
-O push e o deploy **não foram executados pelo ChatGPT**; precisam ser realizados numa sessão local com acesso autorizado ao seu repositório.
+**Atenção às regras de mesa:** o dano RA+4d12, raio de 3 m e teste de Acrobacia DT 10 dos Foguetes continuam sendo valores sugeridos; e o pacote de Cartuchos a 1 PC/5 disparos ainda é uma proposta de balanceamento, não uma aprovação explícita.

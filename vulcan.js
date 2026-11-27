@@ -87,10 +87,10 @@ export const VULCAN_ITEM_CATEGORIES=Object.freeze([...new Set(VULCAN_ITEMS.map(i
 // Itens da mesa (não constam do catálogo de 73 equipamentos do PDF).
 // Custo em Pontos de Compra e carga definidos pelas regras da mesa para v0.1.13.
 export const PROTECTION_ITEMS=Object.freeze([
- {id:'mesa_capacete',name:'Capacete',category:'Proteções',cost:1,load:1,slot:'cabeca',origin:'mesa',armor:1,description:'Proteção para cabeça.',effect:'+1 Armadura.'},
- {id:'mesa_jaqueta_reforcada',name:'Jaqueta Reforçada',category:'Proteções',cost:1,load:.5,slot:'tronco',origin:'mesa',armor:1,description:'Proteção leve e discreta; ocupa o tronco.',effect:'+1 Armadura. Não combina com outros coletes.'},
- {id:'mesa_colete_a_prova_de_balas',name:'Colete à prova de balas',category:'Proteções',cost:2,load:1,slot:'tronco',origin:'mesa',armor:2,description:'Colete balístico convencional.',effect:'+2 Armadura.'},
- {id:'mesa_colete_tatico',name:'Colete Tático',category:'Proteções',cost:4,load:2,slot:'tronco',origin:'mesa',armor:3,description:'Colete pesado com placas reforçadas.',effect:'+3 Armadura.'},
+ {id:'mesa_capacete',name:'Capacete',category:'Proteções',cost:1,load:1,slot:'cabeca',origin:'mesa',armor:1,description:'Proteção para cabeça.',effect:'1 Ponto de Armadura (cada ponto absorve até 10 de dano; ao zerar, a proteção é perdida).'},
+ {id:'mesa_jaqueta_reforcada',name:'Jaqueta Reforçada',category:'Proteções',cost:1,load:.5,slot:'tronco',origin:'mesa',armor:1,description:'Proteção leve e discreta; ocupa o tronco.',effect:'1 Ponto de Armadura (absorve até 10 de dano). Ao zerar perde o item. Não combina com outros coletes.'},
+ {id:'mesa_colete_a_prova_de_balas',name:'Colete à prova de balas',category:'Proteções',cost:2,load:1,slot:'tronco',origin:'mesa',armor:2,description:'Colete balístico convencional.',effect:'2 Pontos de Armadura (cada ponto absorve até 10 de dano); ao zerar, perde-se a proteção.'},
+ {id:'mesa_colete_tatico',name:'Colete Tático',category:'Proteções',cost:4,load:2,slot:'tronco',origin:'mesa',armor:3,description:'Colete pesado com placas reforçadas.',effect:'3 Pontos de Armadura (cada ponto absorve até 10 de dano); ao zerar, perde-se a proteção.'},
  {id:'mesa_escudo_policial',name:'Escudo policial',category:'Proteções',cost:2,load:2,slot:'escudo',origin:'mesa',armor:null,description:'Escudo versátil para combate aproximado.',effect:'Ao perder teste oposto com resultado >7, remove a RB do dano.'},
  {id:'mesa_escudo_balistico',name:'Escudo Balístico',category:'Proteções',cost:4,load:3,slot:'escudo',origin:'mesa',armor:null,description:'Escudo pesado especializado contra disparos.',effect:'Ao perder teste oposto com resultado >7: ataque à distância remove RB e reduz +3 do dano; corpo a corpo reduz 2 do dano. Redução mínima até 0.'},
  {id:'mesa_mascara_gas',name:'Máscara de Gás',category:'Proteções',cost:2,load:.5,slot:'rosto',origin:'mesa',armor:null,description:'Proteção respiratória com filtros adequados.',effect:'Imunidade a gases tóxicos inaláveis que seus filtros conseguem neutralizar; não protege de toxinas injetadas, absorção pela pele, filtros inadequados ou falta de oxigênio.'},
@@ -106,6 +106,39 @@ export const EQUIPMENT_CATEGORIES=Object.freeze([...new Set(EQUIPMENT_CATALOG.ma
 export const VULCAN_LEVEL_MILESTONES=Object.freeze({1:'Características iniciais',2:'Patamar Veterano',3:'Grau de treinamento',4:'Aumento de atributo',5:'Patamar Elite',6:'Grau de treinamento',7:'Aumento de atributo',8:'Patamar Lenda',9:'Grau de treinamento',10:'Aumento de atributo'});
 export function getVulcanVocation(id){return VULCAN_VOCATIONS.find(o=>o.id===id);}
 export function impetoCapacity(character){return character?.ruleset==='vulcan'?(Number(character?.level)>=3?7:5):3;}
+// v0.1.15 (rascunho): usos explicitamente identificados nas descrições do catálogo.
+// Não criar cargas artificiais para equipamentos reutilizáveis.
+const USE_RULES_BY_NAME=Object.freeze({
+ 'Garrafa de Álcool':{uses:2,label:'usos'},
+ 'Incenso':{uses:3,label:'incensos'},
+ 'Kit de Análise de Evidências':{uses:3,label:'usos',decreasingLoad:true},
+ 'Kit de Fabricação':{uses:3,label:'usos',decreasingLoad:true},
+ 'Kit de Primeiros Socorros':{uses:3,label:'usos',decreasingLoad:true},
+ 'Maço de Cigarro':{uses:20,label:'cigarros'},
+ 'Pote de Óleo':{uses:4,label:'aplicações'},
+ 'Pote de Veneno':{uses:4,label:'aplicações'},
+ 'Cafeína':{uses:1,label:'unidades'},
+ 'Gazua':{uses:1,label:'unidades'},
+ 'Refeição Nutritiva':{uses:1,label:'unidades'},
+ 'Refeição Rápida':{uses:1,label:'unidades'},
+ 'Refeição Saborosa':{uses:1,label:'unidades'},
+ 'Anestesia':{uses:1,label:'unidades'},
+ 'Antibiótico':{uses:1,label:'unidades'},
+ 'Calmante':{uses:1,label:'unidades'},
+ 'Cicatrizante':{uses:1,label:'unidades'},
+ 'Estimulante':{uses:1,label:'unidades'},
+ 'Granada de PEM':{uses:1,label:'unidades'},
+ 'Granada de Atordoamento':{uses:1,label:'unidades'},
+ 'Granada de Borracha':{uses:1,label:'unidades'},
+ 'Granada de Fragmentação':{uses:1,label:'unidades'},
+ 'Granada de Gás Lacrimogêneo':{uses:1,label:'unidades'},
+ 'Granada de Gás Sonífero':{uses:1,label:'unidades'},
+ 'Granada Incendiária':{uses:1,label:'unidades'},
+ 'Granada de Fumaça':{uses:1,label:'unidades'},
+ 'Mina Antipessoal':{uses:1,label:'unidades'}
+});
+export const EQUIPMENT_USE_RULES=Object.freeze(Object.fromEntries(EQUIPMENT_CATALOG.filter(i=>USE_RULES_BY_NAME[i.name]).map(i=>[i.id,USE_RULES_BY_NAME[i.name]])));
+export function getEquipmentUseRule(item){return EQUIPMENT_USE_RULES[item?.sourceId||item?.id]||null;}
 export function getVulcanItem(id){return EQUIPMENT_CATALOG.find(o=>o.id===id);}
 export function vocationPrerequisite(character,voc){
  if(!voc)return {valid:true,reason:''};

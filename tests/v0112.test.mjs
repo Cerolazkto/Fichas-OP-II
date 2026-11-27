@@ -44,8 +44,8 @@ test('d8 sem linhas cruzadas com valor legível na ficha e nas mini-perícias',(
 });
 
 test('mantém referência ao ícone local, sem copiar marca oficial na licença pública',()=>{
- assert.equal(manifest.version,'0.1.14');
- assert.equal(pkg.version,'0.1.14');
+ assert.equal(manifest.version,'0.1.15');
+ assert.equal(pkg.version,'0.1.15');
  assert.equal(manifest.icon,'/icon.svg');
  assert.match(app,/Este é um conteúdo não oficial/);
 });

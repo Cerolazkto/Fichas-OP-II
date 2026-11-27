@@ -504,3 +504,217 @@
 .app-shell .equip-mod-select,.app-shell [data-isolation-for]{font:500 12px/1.3 system-ui,sans-serif;min-width:150px;max-width:100%;border:1px solid #4e5c63;background:#141e25;color:#ecece7;padding:7px 9px;border-radius:6px}
 .app-shell .weapon-ammo-box h4{margin:18px 0 8px;font:700 13px/1.4 system-ui,sans-serif;color:#e5d4b4}
 .app-shell .vulcan-gear-entry .vulcan-gear-fields input[readonly]{opacity:.75;cursor:not-allowed}
+
+/* v0.1.15 — cards de consumíveis: compactos, expansíveis e compatíveis com usos históricos. */
+.app-shell .op-consumable-card{border:1px solid rgba(var(--profile-rgb),.28);border-radius:12px;background:rgba(14,23,30,.58);padding:13px 14px;display:grid;gap:11px;min-width:0;align-content:start}
+.app-shell .op-consumable-card.expanded{border-color:rgba(var(--profile-rgb),.52)}
+.app-shell .op-consumable-card.empty{opacity:.86}
+.app-shell .op-consumable-toggle{background:transparent;border:0;padding:0;color:inherit;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;cursor:pointer}
+.app-shell .op-consumable-head{display:flex;align-items:center;gap:10px;min-width:0}
+.app-shell .op-consumable-icon{display:grid;place-items:center;width:34px;height:34px;min-width:34px;border:1px solid rgba(var(--profile-rgb),.35);background:rgba(var(--profile-rgb),.13);border-radius:10px;font-size:18px;color:#dfdac8}
+.app-shell .op-consumable-identity{display:grid;gap:4px;min-width:0}
+.app-shell .op-consumable-identity strong{font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.app-shell .op-consumable-identity small{color:#a6b6b8;font-size:10px;line-height:1.5}
+.app-shell .op-consumable-chevron{font-size:22px;color:#a6b6b8}
+.app-shell .op-consumable-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11px;color:#b1c2c4}
+.app-shell .op-consumable-summary strong{color:#e9e7da;font-size:13px;font-variant-numeric:tabular-nums}
+.app-shell .op-consumable-track{height:7px;background:#334247;border-radius:999px;overflow:hidden}
+.app-shell .op-consumable-track span{height:100%;display:block;border-radius:999px;background:#9ca8ba;transition:width .15s ease}
+.app-shell .op-consumable-depleted{font-size:10px;color:#dfc09a;font-weight:700}
+.app-shell .op-consumable-detail{border-top:1px solid rgba(166,184,186,.2);padding-top:12px;display:grid;gap:12px}
+.app-shell .op-consumable-detail p{font-size:11px;line-height:1.65;color:#c2cbca;margin:0;white-space:pre-line}
+.app-shell .op-consumable-controls{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.app-shell .op-consumable-controls strong{color:#f0e6d1;font-size:14px;font-variant-numeric:tabular-nums}
+.app-shell .op-consumable-controls button{white-space:nowrap}
+.app-shell .op-consumable-hint{font-size:10px!important;color:#8fa2a4!important}
+.app-shell .op-consumable-editor{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.app-shell .op-consumable-editor label,.app-shell .op-consumable-notes{min-width:0;display:grid;gap:5px;font-size:10px;color:#a7b8bb}
+.app-shell .op-consumable-editor input,.app-shell .op-consumable-notes input{background:#10181c;border:1px solid #45555b;border-radius:7px;color:#f3f3e9;padding:8px;min-width:0;width:100%;font-size:11px}
+@media(max-width:490px){.app-shell .op-consumable-editor{grid-template-columns:1fr 1fr}.app-shell .op-consumable-editor label:first-child{grid-column:1/-1}.app-shell .op-consumable-controls{flex-wrap:wrap}}
+
+/* v0.1.15 · criador único de armas e formulários claros */
+.app-shell .weapon-builder{display:grid;gap:17px;max-width:850px}
+.app-shell .weapon-builder .input-group{min-width:0}
+.app-shell .weapon-choice-field{border:0;padding:0;margin:0;min-width:0}
+.app-shell .weapon-choice-field legend{font-size:12px;color:#b8c6c5;font-weight:650;margin-bottom:9px}
+.app-shell .weapon-choice-row{display:flex;gap:17px;flex-wrap:wrap}
+.app-shell .weapon-choice-column{display:grid;gap:11px}
+.app-shell .weapon-radio{display:inline-flex;gap:7px;align-items:center;font-size:13px;color:#edf0eb;cursor:pointer;min-height:23px}
+.app-shell .weapon-radio input{accent-color:var(--profile);width:17px;height:17px;margin:0}
+.app-shell .weapon-radio:has(input:disabled){opacity:.45;cursor:not-allowed}
+.app-shell .weapon-choice-field small{display:block;font-size:11px;color:#9cabae;margin-top:5px}
+.app-shell .weapon-info-message{padding:10px 12px;background:rgba(var(--profile-rgb),.09);border:1px solid rgba(var(--profile-rgb),.25);border-radius:9px;font-size:12px;margin:0;color:#d6dfda}
+.app-shell .weapon-builder-mods{border-top:1px solid #39454c;padding-top:13px;display:grid;gap:9px}
+.app-shell .weapon-builder-mods h3{font-size:14px;margin:0}
+.app-shell .weapon-builder-mods p{margin:0}
+.app-shell .weapon-mod-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:9px}
+.app-shell .weapon-mod-option{display:grid;gap:7px;background:rgba(14,23,30,.55);border:1px solid #394b52;border-radius:9px;padding:12px;cursor:pointer}
+.app-shell .weapon-mod-option:has(input:checked){border-color:rgba(var(--profile-rgb),.75);background:rgba(var(--profile-rgb),.12)}
+.app-shell .weapon-mod-choice{display:flex;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap}
+.app-shell .weapon-mod-choice input{width:17px;height:17px;accent-color:var(--profile)}
+.app-shell .weapon-mod-price{font-size:11px;margin-left:auto;color:#e3cea5}
+.app-shell .weapon-mod-option small{font-size:11px;line-height:1.5;color:#b6c5c6}
+.app-shell .weapon-preview{margin:2px 0 0;background:rgba(14,23,30,.6);border:1px solid #455760;border-radius:12px}
+.app-shell .weapon-preview-kicker{font-size:10px;letter-spacing:.07em;color:#aab9be;font-weight:700;display:block;margin-bottom:6px}
+.app-shell .weapon-primary-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+.app-shell .weapon-primary-stats>span{background:#1a2d32;min-width:0}
+.app-shell .weapon-primary-stats b{font-size:19px;font-weight:750;overflow-wrap:anywhere}
+.app-shell .weapon-preview-cost{border-top:1px solid #3b4c52;margin-top:13px;padding-top:10px;display:grid;gap:8px}
+.app-shell .weapon-preview-cost>div{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:#b9c5c7}
+.app-shell .weapon-preview-cost>div strong{color:#e7e9e6;font-variant-numeric:tabular-nums}
+.app-shell .weapon-preview-cost>div:nth-child(3){border-top:1px solid #3b4c52;padding-top:9px;font-weight:700;color:#fff}
+.app-shell .weapon-preview-cost>div:nth-child(3) strong{font-size:17px}
+.app-shell .op-consumable-head{gap:0}
+.app-shell .op-consumable-notes textarea,.app-shell textarea.vulcan-gear-notes{width:100%;box-sizing:border-box;min-width:0;min-height:105px;background:#10181c;border:1px solid #45555b;border-radius:7px;color:#f3f3e9;padding:9px;font-size:11px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;resize:vertical}
+.app-shell .op-quick-item-compact{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.app-shell .op-quick-item-compact>strong{min-width:0;overflow-wrap:anywhere}
+.app-shell .op-quick-item-compact>span{white-space:nowrap;font-size:11px;font-weight:700;color:var(--profile)}
+@media(max-width:560px){.app-shell .weapon-mod-options,.app-shell .weapon-primary-stats{grid-template-columns:1fr}}
+
+/* v0.1.15: card de armas. Consulta recolhida por padrão; formulário apenas em Editar. */
+.app-shell .op-weapon-card{border:1px solid rgba(var(--profile-rgb),.28);border-radius:12px;background:rgba(14,23,30,.58);padding:13px 14px;display:grid;gap:0;min-width:0;align-content:start}
+.app-shell .op-weapon-card.expanded{border-color:rgba(var(--profile-rgb),.53)}
+.app-shell .op-weapon-toggle{display:grid;gap:10px;width:100%;border:0;background:transparent;text-align:left;padding:0;color:inherit;cursor:pointer;min-width:0}
+.app-shell .op-weapon-toggle:focus-visible{outline:2px solid var(--profile);outline-offset:5px;border-radius:4px}
+.app-shell .op-weapon-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;min-width:0}
+.app-shell .op-weapon-heading strong{font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+.app-shell .op-weapon-chevron{font-size:22px;line-height:1;color:#9fb3b7}
+.app-shell .op-weapon-subtitle{font-size:11px;color:#a9babe;line-height:1.5;overflow-wrap:anywhere}
+.app-shell .op-weapon-stats{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:9px}
+.app-shell .op-weapon-stat{background:#1a2d32;border:1px solid rgba(157,177,183,.10);border-radius:9px;padding:11px;display:grid;align-content:start;gap:5px;min-width:0}
+.app-shell .op-weapon-stat small{font-size:10px;color:#aebfc1;letter-spacing:.025em}
+.app-shell .op-weapon-stat b{font-size:18px;line-height:1.35;color:#f2f2e9;overflow-wrap:anywhere}
+.app-shell .op-weapon-mod-count{font-size:10px;color:#b7c6c9}
+.app-shell .op-weapon-detail{border-top:1px solid rgba(166,184,186,.20);margin-top:13px;padding-top:13px;display:grid;gap:13px}
+.app-shell .op-weapon-tags{display:flex;gap:6px;flex-wrap:wrap}
+.app-shell .op-weapon-tags span{background:#26373d;border:1px solid #3b5158;border-radius:999px;color:#d5e0e0;font-size:10px;padding:4px 8px}
+.app-shell .op-weapon-detail-row{display:grid;gap:6px;min-width:0}
+.app-shell .op-weapon-detail-row>strong{font-size:12px;color:#e6e7e0}
+.app-shell .op-weapon-detail-row p{font-size:11px;line-height:1.6;color:#bfcacb;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.app-shell .op-weapon-mods{display:grid;gap:7px}
+.app-shell .op-weapon-mods>div{background:rgba(110,135,143,.11);border:1px solid #354a51;border-radius:8px;padding:9px;display:grid;gap:4px}
+.app-shell .op-weapon-mods b{font-size:11px;color:#e5e9e4}
+.app-shell .op-weapon-footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid rgba(166,184,186,.15);padding-top:11px}
+.app-shell .op-weapon-editor{background:rgba(0,0,0,.17);border:1px solid rgba(166,184,186,.22);padding:12px;border-radius:9px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.app-shell .op-weapon-editor label{min-width:0;display:grid;gap:5px;color:#b3c3c6;font-size:10px}
+.app-shell .op-weapon-editor input,.app-shell .op-weapon-editor textarea,.app-shell .op-weapon-mod-purchase select{width:100%;box-sizing:border-box;min-width:0;background:#10181c;color:#f3f3e9;border:1px solid #45555b;border-radius:7px;padding:9px;font-size:12px}
+.app-shell .op-weapon-editor-notes,.app-shell .op-weapon-mod-purchase{grid-column:1/-1}
+.app-shell .op-weapon-editor textarea{min-height:110px;line-height:1.55;resize:vertical;white-space:pre-wrap}
+.app-shell .op-weapon-mod-purchase{display:grid;gap:8px}
+.app-shell .op-weapon-mod-purchase>strong{font-size:11px}
+.app-shell .op-weapon-mod-purchase small{font-size:10px;color:#a5b6ba;line-height:1.5}
+@media(max-width:460px){.app-shell .op-weapon-editor{grid-template-columns:1fr 1fr}.app-shell .op-weapon-editor label:first-child{grid-column:1/-1}.app-shell .op-weapon-footer{flex-direction:column}.app-shell .op-weapon-footer button{width:100%}}
+
+/* v0.1.15: cartões das proteções — Armadura principal, RD secundária. */
+.app-shell .op-protection-card{border:1px solid rgba(var(--profile-rgb),.28);border-radius:12px;background:rgba(14,23,30,.58);padding:13px 14px;display:grid;gap:0;min-width:0;align-content:start}
+.app-shell .op-protection-card.expanded{border-color:rgba(var(--profile-rgb),.53)}
+.app-shell .op-protection-toggle{display:grid;gap:10px;width:100%;border:0;background:transparent;text-align:left;padding:0;color:inherit;cursor:pointer;min-width:0}
+.app-shell .op-protection-toggle:focus-visible{outline:2px solid var(--profile);outline-offset:5px;border-radius:4px}
+.app-shell .op-protection-stat{background:#1a2d32;border:1px solid rgba(157,177,183,.10);border-radius:9px;padding:14px 12px;min-width:0;display:grid;justify-items:center;gap:4px;text-align:center}
+.app-shell .op-protection-stat small{font-size:10px;font-weight:650;letter-spacing:.06em;color:#b5c6c8}
+.app-shell .op-protection-stat b{font-size:30px;font-weight:700;color:#f3f2e9;line-height:1.25;overflow-wrap:anywhere}
+.app-shell .op-protection-stat span{font-size:10px;color:#9cafb4;line-height:1.45}
+.app-shell .op-protection-stat.special b{font-size:22px}
+.app-shell .op-protection-resistance{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.app-shell .op-protection-resistance span{background:#26373d;border:1px solid #3b5158;border-radius:999px;color:#d5e0e0;font-size:10px;padding:4px 8px}
+.app-shell .op-protection-mod-count{font-size:10px;color:#b7c6c9}
+.app-shell .op-protection-shield-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.app-shell .op-protection-shield-stats>div{background:#1a2d32;border:1px solid rgba(157,177,183,.1);border-radius:9px;padding:12px;display:grid;gap:6px;align-content:center;min-width:0}
+.app-shell .op-protection-shield-stats small{font-size:10px;color:#aebfc1}
+.app-shell .op-protection-shield-stats b{color:#f2f2e9;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.app-shell .op-protection-detail{border-top:1px solid rgba(166,184,186,.2);margin-top:13px;padding-top:13px;display:grid;gap:13px}
+.app-shell .op-protection-editor{background:rgba(0,0,0,.17);border:1px solid rgba(166,184,186,.22);padding:12px;border-radius:9px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.app-shell .op-protection-editor label{display:grid;gap:5px;min-width:0;color:#b3c3c6;font-size:10px}
+.app-shell .op-protection-editor input,.app-shell .op-protection-editor textarea,.app-shell .op-protection-mod-purchase select{width:100%;box-sizing:border-box;min-width:0;background:#10181c;color:#f3f3e9;border:1px solid #45555b;border-radius:7px;padding:9px;font-size:12px}
+.app-shell .op-protection-notes,.app-shell .op-protection-mod-purchase{grid-column:1/-1}
+.app-shell .op-protection-editor textarea{min-height:110px;line-height:1.55;resize:vertical;white-space:pre-wrap}
+.app-shell .op-protection-mod-purchase{display:grid;gap:9px}
+.app-shell .op-protection-mod-purchase>strong{font-size:11px}
+.app-shell .op-protection-mod-purchase small{font-size:10px;color:#a5b6ba;line-height:1.5}
+.app-shell .op-protection-mod-controls{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end}
+.app-shell .op-protection-mod-controls button{grid-column:1/-1;justify-self:start}
+@media(max-width:460px){.app-shell .op-protection-editor{grid-template-columns:1fr 1fr}.app-shell .op-protection-editor>label:first-child{grid-column:1/-1}.app-shell .op-protection-shield-stats,.app-shell .op-protection-mod-controls{grid-template-columns:1fr}.app-shell .op-protection-mod-controls button{width:100%}}
+
+/* v0.1.15 — Pontos de Armadura consumíveis e modificações durante a compra. */
+.app-shell .op-armor-durability{display:grid;gap:10px;padding:12px;border-radius:9px;background:rgba(115,153,161,.09);border:1px solid rgba(162,183,190,.2)}
+.app-shell .op-armor-durability-label{font-weight:700;font-size:12px;color:#e5e8df}
+.app-shell .op-armor-pips{display:flex;gap:7px;flex-wrap:wrap}
+.app-shell .op-armor-pips span{width:22px;height:22px;box-sizing:border-box;border:1px solid #506369;border-radius:6px;background:#19252a}
+.app-shell .op-armor-pips span.active{background:#789eaa;border-color:#b0ccd0}
+.app-shell .op-armor-durability-controls{display:flex;gap:8px;flex-wrap:wrap}
+.app-shell .op-armor-durability small{font-size:11px;color:#adbcc0;line-height:1.5}
+.app-shell .op-catalog-protection{padding:14px;border-radius:11px;border:1px solid #3d5259;background:rgba(13,25,30,.52);display:grid;gap:10px}
+.app-shell .op-catalog-protection-head{display:grid;gap:5px}
+.app-shell .op-catalog-protection-head>strong{font-size:13px}
+.app-shell .op-catalog-protection-head>small{font-size:11px;color:#b6c5c8;line-height:1.5}
+.app-shell .op-catalog-protection-option{display:flex;gap:11px;padding:11px;background:rgba(30,46,51,.55);border-radius:8px;border:1px solid rgba(165,184,190,.14);align-items:flex-start;cursor:pointer}
+.app-shell .op-catalog-protection-option.unavailable{opacity:.44;cursor:not-allowed}
+.app-shell .op-catalog-protection-option input{flex:0 0 auto;margin:2px 0 0;accent-color:#91b6bf}
+.app-shell .op-catalog-protection-option span{display:grid;gap:5px;min-width:0;line-height:1.5}
+.app-shell .op-catalog-protection-option b{font-size:12px;font-weight:700}
+.app-shell .op-catalog-protection-option em{font-style:normal;color:#b7c9c9;font-weight:400}
+.app-shell .op-catalog-protection-option small{font-size:11px;color:#b6c5c8}
+.app-shell .op-catalog-isolation{display:grid;gap:6px;font-size:12px;color:#b6c5c8}
+.app-shell .op-catalog-isolation select{width:100%;max-width:250px;background:#10181c;border:1px solid #4a5b61;border-radius:7px;color:#f4f3e9;padding:8px}
+.app-shell .op-catalog-protection-summary{display:grid;gap:5px;padding-top:10px;border-top:1px solid rgba(173,192,196,.2);font-size:12px;color:#bbc9c9}
+.app-shell .op-catalog-protection-summary strong{font-size:15px;color:#f5f5ee}
+
+/* v0.1.15 — Proteções em uso e cards compactos de itens comuns. */
+.app-shell .op-protection-equip-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:11px;flex-wrap:wrap}
+.app-shell .op-protection-equipped-status{font-size:10px;font-weight:700;letter-spacing:.07em;color:#a4b5b9;background:#1b2a30;border:1px solid #34464c;border-radius:999px;padding:5px 9px}
+.app-shell .op-protection-equipped-status.active{color:#caf4d2;background:#1d332e;border-color:#527e65}
+.app-shell .op-protection-card.equipped{border-color:rgba(105,190,137,.52)}
+.app-shell .op-protection-card.stored .op-protection-stat,.app-shell .op-protection-card.stored .op-protection-shield-stats>div{opacity:.66}
+.app-shell .op-protection-stored-hint{font-size:11px;color:#b2c0c3;line-height:1.55;background:#1c2c31;padding:10px;border-radius:8px;border:1px solid #35494f;margin:0}
+.app-shell .op-general-card{border:1px solid rgba(var(--profile-rgb),.28);border-radius:12px;background:rgba(14,23,30,.58);padding:13px 14px;display:grid;min-width:0}
+.app-shell .op-general-card.expanded{border-color:rgba(var(--profile-rgb),.53)}
+.app-shell .op-general-toggle{display:grid;gap:8px;width:100%;min-width:0;text-align:left;background:transparent;color:inherit;padding:0;border:0;cursor:pointer}
+.app-shell .op-general-toggle:focus-visible{outline:2px solid var(--profile);outline-offset:5px;border-radius:4px}
+.app-shell .op-general-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.app-shell .op-general-heading strong{font-size:14px;overflow-wrap:anywhere}
+.app-shell .op-general-subtitle{color:#a9babe;font-size:11px;line-height:1.5}
+.app-shell .op-general-subtitle b{color:#f0e9dd}
+.app-shell .op-general-detail{border-top:1px solid rgba(166,184,186,.2);margin-top:13px;padding-top:13px;display:grid;gap:12px}
+.app-shell .op-general-editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;background:rgba(0,0,0,.17);border:1px solid rgba(166,184,186,.22);border-radius:9px;padding:12px}
+.app-shell .op-general-editor label{display:grid;gap:5px;min-width:0;font-size:10px;color:#b3c3c6}
+.app-shell .op-general-editor input,.app-shell .op-general-editor textarea{width:100%;box-sizing:border-box;min-width:0;background:#10181c;color:#f3f3e9;border:1px solid #45555b;border-radius:7px;padding:9px;font-size:12px}
+.app-shell .op-general-notes{grid-column:1/-1}
+.app-shell .op-general-editor textarea{min-height:110px;line-height:1.55;white-space:pre-wrap;resize:vertical;overflow-wrap:anywhere}
+.app-shell .op-general-ammo{display:grid;gap:9px;border-radius:9px;border:1px solid #354a51;padding:11px}
+.app-shell .op-general-ammo>strong{font-size:12px}
+.app-shell .op-general-ammo small{font-size:10px;color:#a5b6ba}
+.app-shell .op-general-stock{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#b3c3c6}
+.app-shell .op-general-stock strong{font-variant-numeric:tabular-nums;color:#f3f3e9}
+@media(max-width:460px){.app-shell .op-general-editor{grid-template-columns:1fr}.app-shell .op-protection-equip-row .btn{flex:1}}
+
+/* v0.1.15 — Criador unificado de Munições e Reservas */
+.app-shell .ammo-builder{display:grid;gap:17px;margin-top:24px;border:1px solid #3c535a;border-radius:12px;padding:clamp(12px,2vw,22px);background:linear-gradient(155deg,#17242a,#111b20);max-width:850px}
+.app-shell .ammo-builder-heading{display:grid;gap:6px}
+.app-shell .ammo-builder-heading h3{font:500 22px/1.25 Georgia,serif;margin:0;color:#f3eee1}
+.app-shell .ammo-builder-heading .hint{margin:2px 0 0;max-width:68ch}
+.app-shell .ammo-builder .weapon-choice-field{border:0;margin:0;padding:0;min-width:0}
+.app-shell .ammo-builder .weapon-choice-field legend{font-size:12px;color:#bccbc9;font-weight:700;margin-bottom:10px}
+.app-shell .ammo-builder .weapon-choice-row{gap:9px}
+.app-shell .ammo-builder .weapon-radio{border:1px solid #425259;background:#101b20;border-radius:8px;padding:9px 12px;min-height:20px}
+.app-shell .ammo-builder .weapon-radio:has(input:checked){border-color:var(--profile);background:rgba(var(--profile-rgb),.13)}
+.app-shell .ammo-builder .weapon-radio:focus-within{outline:2px solid var(--profile);outline-offset:2px}
+.app-shell .ammo-builder .weapon-choice-column{grid-template-columns:repeat(2,minmax(0,1fr))}
+.app-shell .ammo-compat-note{font-size:11px;line-height:1.5;padding:9px 11px;margin:9px 0 0;border-left:2px solid var(--profile);color:#decbb5;background:rgba(var(--profile-rgb),.075)}
+.app-shell .ammo-builder .ammo-preview{margin:0}
+.app-shell .ammo-preview .ammo-preview-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+.app-shell .ammo-preview .ammo-preview-stats b{font-size:22px;line-height:1.6}
+.app-shell .ammo-builder .ammo-shop-actions{margin-top:0}
+.app-shell .ammo-prep-panel{border-top:1px solid #405058;padding-top:12px}
+.app-shell .ammo-prep-toggle{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:transparent;border:0;color:#e7ddd0;font-weight:700;font-size:13px;padding:8px 0;cursor:pointer}
+.app-shell .ammo-prep-toggle>span:last-child{font-size:21px;line-height:1;color:var(--profile)}
+.app-shell .ammo-prep-content{padding:12px 0 0;display:grid;gap:14px}
+.app-shell .ammo-prep-content .hint{margin:0}
+.app-shell .ammo-prep-resources{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.app-shell .ammo-prep-resources span{display:flex;justify-content:space-between;gap:10px;border:1px solid #36454d;background:#102127;padding:12px;border-radius:7px;font-size:12px;color:#bbc8c8}
+.app-shell .ammo-prep-resources b{font-size:17px;color:#eaf0ed;font-variant-numeric:tabular-nums}
+.app-shell .op-rocket-status{padding:13px;border:1px solid rgba(var(--profile-rgb),.4);background:rgba(var(--profile-rgb),.055);border-radius:8px;display:grid;gap:10px}
+.app-shell .op-rocket-status>strong{font-size:12px;letter-spacing:.025em;color:#f5e4c8}
+.app-shell .op-rocket-status p{font-size:12px;line-height:1.55;margin:0;color:#c7d0d0}
+@media(max-width:620px){.app-shell .ammo-builder .weapon-choice-column,.app-shell .ammo-prep-resources{grid-template-columns:1fr}.app-shell .ammo-builder .weapon-radio{flex:1 1 135px}}
+
+.app-shell .ammo-provisional{font-size:11px;color:#d7c5a6;background:#2a2822;border-left:2px solid var(--profile);padding:9px 11px;margin:0;line-height:1.55}

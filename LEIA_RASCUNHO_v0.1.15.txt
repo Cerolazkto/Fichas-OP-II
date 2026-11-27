@@ -1,0 +1,67 @@
+FICHA OP II — v0.1.15 (RASCUNHO DE TESTE LOCAL)
+
+NAO PUBLIQUE NO GITHUB AINDA. A VERSAO v0.1.15 CONTINUA INCOMPLETA.
+
+Esta compilacao acumula o rascunho anterior de consumiveis com:
+- Criador de armas diretamente personalizado; sem menu de exemplos.
+- Familia, classificacao, empunhadura e tipo de dano dinamicos.
+- Armas de Disparo apenas de duas maos.
+- Improvisadas gratuitas, sem familias nem modificacoes; Luta/Pontaria conforme tipo de ataque.
+- Selecionar modificacoes com descricoes e precos na propria criacao.
+- Atualizacao do dano, ataque, custo-base, melhorias e custo total em tempo real.
+- Compra usando PC totais (arma + modificacoes) e gravacao das melhorias no item.
+- Consumiveis sem icone no titulo, observacoes em campo multilinha.
+- Itens gerais com observacoes multilinha.
+- Resumo de Equipamentos na ficha: somente nome e quantidade por item.
+
+AINDA NAO FOI FEITO: redesign do card de arma no inventario, protecoes, municoes
+e demais cards previstos para a versao final v0.1.15.
+
+TESTE LOCAL NO WINDOWS (VS CODE):
+1. Antes de copiar, exporte um backup JSON das fichas.
+2. Extraia este ZIP. Copie o conteudo da pasta de projeto para o seu repositorio
+   Fichas-OP-II, substituindo arquivos, SEM APAGAR .git.
+3. No terminal da pasta: npm.cmd test
+4. Em seguida: npm.cmd run dev
+5. Abra http://localhost:5173/ no navegador.
+6. Edite a ficha, entre em Equipamentos e teste o criador personalizado.
+7. NAO execute git add/commit/push por enquanto.
+
+O manifesto permanece preparado para a v0.1.14 publica; este pacote e apenas preview local.
+
+
+ATUALIZAÇÃO DESTA PRÉVIA — CARDS DE ARMAS
+- Cards de armas no inventário estão recolhidos por padrão, com dano e ataque visíveis.
+- A perícia Pontaria ou Luta acompanha o bônus, calculado com as modificações.
+- Ao expandir, o card mostra custo, carga, alcance, crítico, modificações e observações.
+- O formulário e a compra posterior de modificações ficam em Editar arma.
+- Não publica no GitHub: versão de desenvolvimento da v0.1.15.
+
+
+ATUALIZAÇÃO DESTA PRÉVIA — CARDS DE PROTEÇÕES
+- Proteções corporais e capacetes mostram os Pontos de Armadura com destaque.
+- RD aparece em etiquetas secundárias apenas quando adicionada por modificação.
+- Escudos mostram defesa para ataques à distância e corpo a corpo, considerando Empunhadura Estabilizada.
+- Máscara de Gás e Traje Hazmat mostram Imunidade em vez de Armadura inexistente.
+- Todos os cards são recolhidos por padrão; clique para expandir e em Editar proteção para alterar.
+- Não publicar esta v0.1.15 antes de aprovar todas as telas.
+
+ATUALIZAÇÃO DESTA PRÉVIA — ARMADURA E COMPRA DE MODIFICAÇÕES
+- Pontos de Armadura são consumíveis e independentes do valor da RD.
+- Cada ponto absorve até 10 de dano: o jogador registra manualmente a perda de um ponto.
+- Quando o último ponto é gasto, a proteção fica inutilizada e é removida do inventário,
+  mediante confirmação para evitar remoção por engano.
+- O card recolhido mostra pontos atuais/máximos (3/3, 2/3 etc.), não bônus passivo.
+- 'Corrigir' desfaz um gasto registrado por engano até o máximo do equipamento.
+- Reforçada adiciona um ponto ao máximo e um ponto atual (inclusive em armaduras já danificadas).
+- Antes de comprar ou adicionar proteções, é possível selecionar modificações compatíveis,
+  escolher a resistência de Isolante e ver PC e carga totais.
+- Continuam disponíveis novas modificações após a compra, no botão Editar proteção.
+- Leve e Reforçada continuam mutuamente exclusivas.
+- Backups JSON preservam o desgaste; proteções antigas são migradas com pontos cheios.
+- Escudos, Máscara de Gás e Hazmat mantêm suas regras próprias, sem um contador de
+  Pontos de Armadura inventado.
+- 125 testes automatizados passaram; compra e gasto testados no navegador.
+- Descrição do manifesto permanece exatamente:
+  "Fichas editáveis para Ordem II. Projeto não oficial."
+- NAO PUBLICAR NO GITHUB AINDA.

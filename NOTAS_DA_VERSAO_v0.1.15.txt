@@ -1,0 +1,18 @@
+FICHA OP II — v0.1.15 (CONSOLIDADA PARA PUBLICACAO)
+
+Inclui todas as melhorias anteriores: criador de armas, cards de armas, consumiveis, protecoes equipadas/guardadas com incompatibilidades, desgaste de armadura, modificacoes antes/depois da compra, e novos cards de itens comuns.
+
+NOVO: criador visual de municoes, Balas Longas (+2 dano, +1 PC), Cartuchos (x2 abaixo de 4,5m; normal entre 4,5 e menos de 9m; metade de 9m em diante), Flechas universais 10 por 1 PC, Flechas Explosivas sem modificacoes adicionais, Foguetes 3 PC cada e lancadores 10 PC, Tatica de duas maos.
+
+Foguetes: recarga manual com consumo de 1 foguete; disparo marca descarregado. Alvo principal sofre dano de ataque; outros seres na explosao fazem teste de Acrobacia (sucesso: metade, falha: integral).
+
+IMPORTANTE: RA+4d12, 3 metros de raio e DT 10 do foguete sao valores sugeridos pela assistencia durante a discussao e ainda nao foram aprovados explicitamente pelo usuario. Estao implementados como valores iniciais para teste/revisao.
+Cartuchos: custo 1 PC por 5 disparos ainda e proposta de balanceamento.
+
+A chave do armazenamento nao mudou: ficha-op2-comunidade/v1.
+Descricao do manifesto inalterada: Fichas editáveis para Ordem II. Projeto não oficial.
+
+BACKUP: exporte todas as fichas para JSON antes de atualizar. O backup de localhost nao e compartilhado automaticamente com GitHub Pages.
+
+PUBLICACAO: copie os arquivos para o repositorio local sem apagar .git, teste e faca push, seguindo PUBLICAR_NO_GITHUB.md.
+Este ZIP nao foi enviado automaticamente ao GitHub pelo ChatGPT; falta a publicacao local autorizada.

@@ -7,52 +7,39 @@ on:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: github-pages
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Testar e preparar os arquivos
+  publicar:
+    name: Gerar e publicar a extensão
     runs-on: ubuntu-latest
-    steps:
-      - name: Baixar o código
-        uses: actions/checkout@v4
-
-      - name: Preparar Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Validar os testes
-        run: npm test
-
-      - name: Gerar site estático
-        run: npm run build
-
-      - name: Ajustar manifesto para o domínio do GitHub Pages
-        run: node scripts/pages-manifest.mjs
-
-      - name: Configurar GitHub Pages
-        uses: actions/configure-pages@v5
-
-      - name: Preparar arquivos para publicação
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-
-  deploy:
-    name: Publicar no GitHub Pages
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+      - name: Preparar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validar os testes
+        run: npm test
+      - name: Gerar site estático
+        run: npm run build
+      - name: Ajustar manifesto para o domínio do GitHub Pages
+        run: node scripts/pages-manifest.mjs
+      - name: Configurar GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Preparar arquivos para publicação
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
       - name: Publicar extensão
         id: deployment
         uses: actions/deploy-pages@v4

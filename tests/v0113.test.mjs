@@ -6,6 +6,7 @@ import {makeCharacter,makeExport,parseCollection} from '../core.js';
 const app=await readFile(new URL('../app.js',import.meta.url),'utf8');
 const css=await readFile(new URL('../style.css',import.meta.url),'utf8');
 const icon=await readFile(new URL('../icon.svg',import.meta.url),'utf8');
+const equipment=await readFile(new URL('../equipment.js',import.meta.url),'utf8');
 
 test('preserva catálogo base e expande proteções aprovadas na v0.1.14',()=>{
  assert.equal(VULCAN_ITEMS.length,73);
@@ -38,8 +39,8 @@ test('proteção no inventário continua disponível após backup e não altera 
 });
 test('comprar proteção usa PC definidos e inventário recebe custo e carga',()=>{
  assert.match(app,/if\(item\.cost==null\)return toast/);
- assert.match(app,/c\.economy\.pcCurrent-=item\.cost/);
- assert.match(app,/cost:item\.cost,load:item\.load/);
+ assert.match(app,/c\.economy\.pcCurrent-=totalCost/);
+ assert.match(equipment,/cost:item\.cost,load:item\.load/);
  for (const [name,cost,load] of [
   ['Capacete',1,1],
   ['Colete à prova de balas',2,1],

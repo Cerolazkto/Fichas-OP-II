@@ -1,4 +1,5 @@
-import {VULCAN_VOCATIONS,VULCAN_TALENTS,VULCAN_PROFILE_ABILITIES,VULCAN_LEVEL_MILESTONES,getVulcanItem} from './vulcan.js';
+import {VULCAN_VOCATIONS,VULCAN_TALENTS,VULCAN_PROFILE_ABILITIES,VULCAN_LEVEL_MILESTONES,getVulcanItem,getEquipmentUseRule} from './vulcan.js';
+import {reconcileEquippedProtections,activeProtectionSummary} from './equipment.js';
 /** Ficha OP II — modelo de dados local; não oficial.
  * Referência: "ORDEM PARANORMAL II — TEORIAS E HOMEBREW'S", Static, Ojimo, Portill & Vescose.
  * Valores com asteriscos são teorias/homebrew do documento, NÃO regras oficiais.
@@ -146,13 +147,24 @@ export function derive(c) {
   const pcCurrent=clampInt(c?.economy?.pcCurrent,0,99999,5);
   const inventoryCapacity=fisico+clampInt(c?.economy?.slotsBonus,0,1000,0);
   // Itens de carga indeterminada (— ou *) não entram no total até a mesa definir o valor.
-  const usedSlots=Math.round((c.gear||[]).reduce((sum,item)=>sum+
-    (typeof item?.load==='number'&&Number.isFinite(item.load)?Math.max(0,item.load):0)*clampInt(item?.quantity,0,9999,1),0)*100)/100;
+  const usedSlots=Math.round((c.gear||[]).reduce((sum,item)=>{
+    const load=typeof item?.load==='number'&&Number.isFinite(item.load)?Math.max(0,item.load):0;
+    const count=clampInt(item?.quantity,0,9999,1);
+    const rule=getEquipmentUseRule(item);
+    // Kits do documento: cada uso gasto diminui um espaço de carga.
+    if(rule?.decreasingLoad&&item?.consumable){
+      const maximum=load*count;
+      const used=Math.max(0,Number(item.consumable.total)-Number(item.consumable.remaining));
+      return sum+Math.max(0,maximum-used);
+    }
+    return sum+load*count;
+  },0)*100)/100;
+  const activeProtection=activeProtectionSummary(c?.gear||[]);
   const chosenTalents=(c?.vulcanTalents||[]).filter(id=>VULCAN_TALENTS.some(t=>t.id===id)).length;
   const upgrades=(c?.vulcanUpgrades||[]).length;
   return {level,pool,pvExtra,pdExtra,unassigned:pool-pvExtra-pdExtra,pvMax:fisico+atletismo+pvExtra+pvOccupation,
     pdMax:emocao+disciplina+pdExtra+pdOccupation,pvOccupation,pdOccupation,isVulcan,patamar,wealthSuggested,wealthLevel,pcCurrent,
-    inventoryCapacity,usedSlots,overloaded:usedSlots>inventoryCapacity,
+    inventoryCapacity,usedSlots,overloaded:usedSlots>inventoryCapacity,activeProtection,
     attrBudget,attrSpent,attrLeft:attrBudget-attrSpent,skillBudget,spentOnSkills,spentAbility,
     skillLeft:skillBudget-spentOnSkills-spentAbility,levelSlots,chosenTalents,upgrades};
 }
@@ -193,18 +205,31 @@ export function normalizeCharacter(source) {
   c.customAbilities=array(source.customAbilities,80).map(x=>({id:string(x?.id,100)||makeId(),name:string(x?.name,100),description:string(x?.description,2000)}));
   c.gear=array(source.gear,150).map(x=>{
     const ref=getVulcanItem(x?.sourceId);
+    const useRule=getEquipmentUseRule(ref);
     const value=x?.load===null?null:typeof x?.load==='number'&&Number.isFinite(x.load)?Math.min(999,Math.max(0,Math.round(x.load*100)/100)):(ref?ref.load:0);
     const cost=x?.cost===null?null:typeof x?.cost==='number'&&Number.isFinite(x.cost)?Math.min(999,Math.max(0,x.cost)):(ref?ref.cost:0);
     // Migração não destrutiva: apenas a classificação dos registros de armas gerados pelo criador antigo.
     const oldNotes=string(x?.notes,2000);
     const notes=oldNotes.replace(/^(Arma (?:à distância|corpo a corpo) · )Marcial(?= · )/u,'$1Tática');
-    return {id:string(x?.id,100)||makeId(),name:string(x?.name,120),quantity:clampInt(x?.quantity,0,9999,1),notes,
+    const oldAmmoType=string(x?.ammo?.type,30);
+    const ammoCalibre=oldAmmoType==='Flechas'||(oldAmmoType&&oldAmmoType!=='Balas')?'Único':x?.ammo?.calibre==='Grosso'?'Longo':string(x?.ammo?.calibre,30);
+    const rawName=string(x?.name,120);
+    // Flechas curtas/grossas antigas permanecem com a mesma reserva e usos, apenas com nome universal.
+    const name=oldAmmoType==='Flechas'?rawName.replace(/^(Pacote de )?Flechas (?:Curtas|Grossas)(?= |$)/u,'$1Flechas'):rawName;
+    const oldWeaponAmmo=string(x?.weapon?.ammoType,40);
+    const migratedWeaponAmmo=oldWeaponAmmo==='Balas'?(x.weapon.proficiency==='Tática'&&Number(x.weapon.hands)===2?'Balas Longas':'Balas Curtas'):oldWeaponAmmo;
+    return {id:string(x?.id,100)||makeId(),name,quantity:clampInt(x?.quantity,0,9999,1),notes,
       sourceId:ref?.id||'',category:string(x?.category,60)||ref?.category||'Livre',cost,load:value,
-      weapon:x?.weapon&&typeof x.weapon==='object'?{...x.weapon,mods:{...(x.weapon.mods||{})}}:null,
-      ammo:x?.ammo&&typeof x.ammo==='object'?{type:string(x.ammo.type,30),calibre:string(x.ammo.calibre,30),modification:string(x.ammo.modification,30),remaining:clampInt(x.ammo.remaining,0,999999,0),total:clampInt(x.ammo.total,0,999999,0),perPack:clampInt(x.ammo.perPack,1,100,1)}:null,
-      consumable:x?.consumable&&typeof x.consumable==='object'?{remaining:clampInt(x.consumable.remaining,0,999999,0),total:clampInt(x.consumable.total,0,999999,0)}:null,
-      protectionSlot:string(x?.protectionSlot,20)||ref?.slot||'',modifications:x?.modifications&&typeof x.modifications==='object'?{...x.modifications}:{}};
+      weapon:x?.weapon&&typeof x.weapon==='object'?{...x.weapon,ammoType:migratedWeaponAmmo,rocketLoaded:x.weapon.rocketLoaded===true,mods:{...(x.weapon.mods||{})}}:null,
+      ammo:x?.ammo&&typeof x.ammo==='object'?{type:oldAmmoType,calibre:ammoCalibre,modification:string(x.ammo.modification,30),remaining:clampInt(x.ammo.remaining,0,999999,0),total:clampInt(x.ammo.total,0,999999,0),perPack:clampInt(x.ammo.perPack,1,100,1)}:null,
+      consumable:x?.consumable&&typeof x.consumable==='object'?{remaining:clampInt(x.consumable.remaining,0,999999,0),total:clampInt(x.consumable.total,0,999999,0)}:
+        useRule?{remaining:useRule.uses*clampInt(x?.quantity,0,9999,1),total:useRule.uses*clampInt(x?.quantity,0,9999,1)}:null,
+      protectionSlot:string(x?.protectionSlot,20)||ref?.slot||'',equipped:x?.equipped===true,modifications:x?.modifications&&typeof x.modifications==='object'?{...x.modifications}:{},
+      // Fichas antigas começam com Armadura cheia; as novas preservam o desgaste atual.
+      armorPoints:(typeof ref?.armor==='number'||x?.armorPoints)&&((typeof ref?.armor==='number')||Number.isFinite(x?.armorPoints?.max))?
+        (()=>{const max=typeof ref?.armor==='number'?Math.max(0,ref.armor+(x?.modifications?.reforcada?1:0)):Math.max(0,Math.floor(x.armorPoints.max));return {max,current:clampInt(x?.armorPoints?.current,0,max,max)};})():null};
   });
+  reconcileEquippedProtections(c.gear);
   const economy=source.economy||{};
   c.economy={wealthLevel:clampInt(economy.wealthLevel,1,100,1),pcCurrent:clampInt(economy.pcCurrent,0,99999,5),
     slotsBonus:clampInt(economy.slotsBonus,0,1000,0),proficiencies:string(economy.proficiencies,250)||'Armas simples'};

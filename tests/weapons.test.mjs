@@ -28,14 +28,14 @@ test('regras da mesa v0.1.9 em seis combinações de classificação e mãos',()
 test('arma tática de duas mãos sem sobretaxa automática por fogo',()=>{
  const martial=weaponStats({proficiency:'Tática',hands:2,kind:'ranged'});
  assert.equal(martial.hands,2);assert.equal(martial.damage,'RA+d12');assert.equal(martial.attackBonus,5);
- assert.equal(martial.calibre,'Grosso');
+ assert.equal(martial.calibre,'Longo');
  const gun=weaponStats({proficiency:'Tática',hands:2,kind:'ranged',firearm:true});
  assert.equal(gun.cost,7);assert.equal(gun.skill,'Pontaria');
  assert.equal(weaponStats({proficiency:'Simples',hands:1,kind:'melee'}).skill,'Luta');
 });
 test('pacotes de munição: 1 PC, 1 carga e 10 ou 5 ataques',()=>{
  const p=ammoPack({type:'Flechas',calibre:'Curto'});assert.equal(p.cost,1);assert.equal(p.load,1);assert.equal(p.uses,10);
- const g=ammoPack({type:'Balas',calibre:'Grosso'});assert.equal(g.uses,5);
+ const g=ammoPack({type:'Balas',calibre:'Longo'});assert.equal(g.uses,10);assert.equal(g.cost,1);
  assert.ok(WEAPON_AMMO_TYPES.includes('Combustível'));
  assert.equal(ammoPack({type:'qualquer',calibre:'Curto'}),null);
 });
@@ -43,6 +43,6 @@ test('criador de armas na interface, com separação de proteções e compra opc
  const app=await readFile(new URL('../app.js',import.meta.url),'utf8');
  assert.match(app,/renderWeaponCreator\(\)/);assert.match(app,/data-action="weapon-buy"/);
  assert.match(app,/data-action="weapon-add"/);assert.match(app,/data-action="ammo-buy"/);
- assert.match(app,/stats\.damage/);
- assert.match(app,/c\.economy\.pcCurrent-=stats\.cost/);
+ assert.match(app,/stats\.normalDamage/);
+ assert.match(app,/c\.economy\.pcCurrent-=totalCost/);
 });

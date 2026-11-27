@@ -1,8 +1,8 @@
 {
   "name": "Ficha OP II — Comunidade",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "manifest_version": 1,
-  "description": "Fichas editáveis para Ordem Paranormal II com armas, proteções, munições, inventário e vocações. Projeto não oficial.",
+  "description": "Fichas editáveis para Ordem II. Projeto não oficial.",
   "author": "Comunidade — projeto independente",
   "icon": "/icon.svg",
   "action": {
