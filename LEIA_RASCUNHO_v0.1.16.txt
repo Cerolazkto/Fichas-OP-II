@@ -11,7 +11,7 @@ ATUALIZAÇÃO DO MESTRE — NÃO PUBLICAR ANTES DA APROVAÇÃO
    npm.cmd run build
    npm.cmd run dev
    Abra http://localhost:5173
-   Clique em "Prévia Mestre", disponível fora do Owlbear somente para testar.
+   Clique em "Prévia Mestre". Esse botão só existe em localhost/127.0.0.1; em GitHub Pages e outros hosts públicos ele fica oculto e bloqueado.
    Experimente criar um NPC, definir Vocação, PV e dados de perícia.
    Dentro da ficha do NPC, use o mesmo Catálogo dos personagens.
    - Adicione Colete Tático com Reforçada; teste Vestir e gastar Armadura.
@@ -106,3 +106,11 @@ REFINAMENTO DE INTERFACE v0.1.16:
 - Cards do inventário em colunas independentes; somente o card aberto aumenta sua altura.
 - Escolha de Perfil/Vocação/Ocupação em janela com nome, descrição, habilidade, aprimoramento e botão Escolher. Pré-requisitos antigos mantidos.
 - Rascunho para teste; não fazer push até aprovação.
+
+
+CORREÇÃO DE ACESSO AO PAINEL DO MESTRE:
+- A prévia local é permitida apenas em localhost, 127.0.0.1 ou ::1.
+- Em GitHub Pages e outros domínios públicos, o botão Prévia Mestre não aparece e a ação é rejeitada mesmo se chamada manualmente.
+- Dentro do Owlbear, somente o papel GM retornado pelo SDK abre o Painel do Mestre.
+- Abrir o GitHub Pages diretamente no navegador não herda a sessão nem o papel GM/PLAYER do Owlbear.
+- Importação de fichas NPC/Monstro também exige autorização do mestre ou prévia local ativa.

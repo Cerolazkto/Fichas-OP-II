@@ -950,3 +950,6 @@
 .op-choice-card-detail p{white-space:pre-line;margin:4px 0 0}
 .op-choice-upgrade{padding:9px 10px;margin-top:10px;background:#142329;border-radius:8px;border-left:2px solid #8cb6b3}
 @media(max-width:520px){.op-choice-header{padding:12px;align-items:center}.op-choice-header h2{font-size:19px}.op-choice-list{padding:9px}.op-choice-card{padding:12px}.op-choice-card-header h3{font-size:15px}.op-choice-card-header .btn{min-width:72px;font-size:11px}.app-shell .vulcan-gear-list{columns:1}}
+
+/* Falha de identificação do Owlbear: mensagem informativa, sem liberar prévia administrativa. */
+.access-warning{display:inline-flex;align-items:center;border:1px solid #a86d36;background:#382719;color:#ffd29a;border-radius:8px;padding:7px 10px;font-size:11px;font-weight:700;line-height:1.25;max-width:210px}

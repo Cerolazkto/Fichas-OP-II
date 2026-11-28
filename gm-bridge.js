@@ -2,6 +2,24 @@
 // cifradas com AES-GCM; a chave AES é protegida pela chave pública efêmera do GM.
 // Nenhuma ficha completa é escrita em metadados públicos ou nos tokens.
 import {exportVisibleCharacter,tokenLink} from './gm-data.js';
+export function isLocalDevelopmentHost(hostname){
+ return ['localhost','127.0.0.1','::1','[::1]'].includes(String(hostname||'').toLowerCase());
+}
+// O popover e os modais de extensão do Owlbear são iframes. Se o SDK falhar
+// dentro desse contexto, isso NUNCA deve virar uma prévia administrativa.
+export function isEmbeddedContext(win=globalThis.window,doc=globalThis.document){
+ if(!win)return false;
+ try{
+  if(win.self&&win.top)return win.self!==win.top;
+  return win.parent!==win;
+ }catch{return true;}
+}
+export function canShowStandalonePreview({role,hostname='',embedded=false,hasToken=false}={}){
+ return !embedded&&role==='STANDALONE'&&isLocalDevelopmentHost(hostname)&&!hasToken;
+}
+export function canAccessMasterPanel({role,preview=false,hasToken=false,hostname='',embedded=false}={}){
+ return role==='GM'||(preview&&canShowStandalonePreview({role,hostname,embedded,hasToken}));
+}
 export const GM_NAMESPACE='br.com.fichaop2.comunidade/v0116';
 export const TOKEN_META=`${GM_NAMESPACE}/token`;
 export const INDEX_META=`${GM_NAMESPACE}/indice`;
@@ -45,7 +63,8 @@ export async function createSharedPortrait(identity){
 }
 export function packetParts(cipher,id,iv,wrapped){const count=Math.ceil(cipher.length/MAX_PART);if(count<1||count>MAX_PARTS)throw Error('Ficha excede o limite de transmissão (aprox. 450 KB).');return Array.from({length:count},(_,i)=>({t:'part',id,i,n:count,data:cipher.slice(i*MAX_PART,(i+1)*MAX_PART),iv:i===0?iv:'',key:i===0?wrapped:''}));}
 export function createRoomBridge(){
- const state={role:'STANDALONE',ready:false,playerId:'',error:'',sharedCharacterId:'',snapshots:new Map(),people:[],obr:null,callback:()=>{},publisher:()=>null};
+ const embedded=isEmbeddedContext();
+ const state={role:embedded?'UNVERIFIED':'STANDALONE',embedded,context:embedded?'EMBEDDED':'STANDALONE',ready:false,sdkAvailable:false,playerId:'',error:'',sharedCharacterId:'',snapshots:new Map(),people:[],obr:null,callback:()=>{},publisher:()=>null};
  let gmPrivate=null,gmKey=null,foreignGM=null,fragments=new Map();
  const changed=()=>state.callback();
  const participants=async()=>state.obr?.party.getPlayers()||[];
@@ -118,11 +137,14 @@ export function createRoomBridge(){
  async function clearToken(tokenId){if(state.role!=='GM'||!state.obr)return false;const items=await state.obr.scene.items.getItems([tokenId]);if(!items.length)return false;await state.obr.scene.items.updateItems(items,draw=>{for(const it of draw)delete it.metadata[TOKEN_META];});return true;}
  async function init({onChange,getCharacter}={}){
   state.callback=onChange||(()=>{});state.publisher=getCharacter||(()=>null);
-  if(window.parent===window){changed();return state;}
+  if(!state.embedded){changed();return state;}
   try{
    const mod=await import('https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm');const obr=mod.default;
-   if(!obr?.isAvailable){changed();return state;}
-   await new Promise(resolve=>obr.onReady(resolve));state.obr=obr;state.role=await obr.player.getRole();state.playerId=await obr.player.getId();state.ready=true;
+   if(!obr?.isAvailable){state.role='UNVERIFIED';state.error='O SDK não confirmou que esta página está incorporada ao Owlbear Rodeo.';changed();return state;}
+   await new Promise(resolve=>obr.onReady(resolve));state.obr=obr;state.sdkAvailable=true;
+   const role=await obr.player.getRole();
+   if(role!=='GM'&&role!=='PLAYER'){state.role='UNVERIFIED';state.error='O Owlbear não retornou um papel válido para este participante.';changed();return state;}
+   state.role=role;state.playerId=await obr.player.getId();state.ready=true;
    obr.broadcast.onMessage(CHANNEL,event=>{onMessage(event).catch(console.warn);});
    obr.party.onChange(()=>{refreshRoster().catch(console.warn);});
    // O menu Acessar ficha é visível para um token selecionado; o modal faz a checagem de acesso.
@@ -134,7 +156,7 @@ export function createRoomBridge(){
     await hello();
    }else if(!new URLSearchParams(location.search).has('op2Token')&&!new URLSearchParams(location.search).has('op2Link'))await obr.player.setMetadata({[INDEX_META]:[]});
    changed();
-  }catch(err){state.error=String(err?.message||err);console.warn('Modo sala não disponível',err);changed();}
+  }catch(err){state.role=state.embedded?'UNVERIFIED':'STANDALONE';state.error=String(err?.message||err);console.warn('Não foi possível validar a sessão do Owlbear; acesso administrativo bloqueado.',err);changed();}
   return state;
  }
  return {state,init,setSharing,publish,refreshRoster,findSharedIndex,linkToken,clearToken,getTokenLink,openTokenModal,requestShared:async()=>{if(state.role==='GM')await hello();},isGM:()=>state.role==='GM'};

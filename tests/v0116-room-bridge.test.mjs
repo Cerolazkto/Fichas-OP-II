@@ -21,6 +21,10 @@ test('v0.1.16: compartilhar ficha criptografa os dados, GM consulta, vincula tok
  };
  try{
   const gm=(await load('gm')).createRoomBridge();const player=(await load('player')).createRoomBridge();
+  assert.equal(gm.state.embedded,true);
+  assert.equal(gm.state.role,'UNVERIFIED');
+  assert.equal(player.state.embedded,true);
+  assert.equal(player.state.role,'UNVERIFIED');
   await gm.init({getCharacter:()=>null});
   const c={id:'jogador-1',identity:{name:'Gabriel',portrait:'data:image/png;base64,AAAA'},attributes:{fisico:6,mente:6,emocao:6},resources:{pvCurrent:12},skills:[],gear:[],notes:'Segredo do personagem'};
   await player.init({getCharacter:id=>id===c.id?c:null});await player.setSharing(c.id);

@@ -1,0 +1,32 @@
+CORREÇÃO DE ACESSO AO PAINEL DO MESTRE — v0.1.16 (FAIL-CLOSED)
+
+Problema confirmado pelos testes em dois navegadores:
+- A extensão usa localhost como endereço de desenvolvimento.
+- Quando o SDK do Owlbear falhava dentro do iframe, a ponte mantinha o papel STANDALONE.
+- Como o hostname era localhost, a interface mostrava "Prévia Mestre" dentro da sala para o jogador.
+- Isso não significava que o Owlbear havia concedido papel GM; era um fallback indevido da própria extensão.
+
+Correção:
+- O contexto incorporado é detectado imediatamente por window.self !== window.top.
+- Em qualquer iframe, o estado inicial é UNVERIFIED até o SDK confirmar o papel.
+- Se o SDK não carregar, não estiver disponível ou não retornar GM/PLAYER, a extensão falha fechada: não mostra Prévia Mestre nem Painel do Mestre.
+- A Prévia Mestre só existe em uma página top-level, fora de iframe, em localhost/127.0.0.1/::1.
+- As ações administrativas continuam exigindo role GM validado pelo SDK.
+- Quando o Owlbear não puder validar a sessão, aparece o aviso "Acesso do Owlbear não validado".
+
+Como testar:
+1. Abra diretamente http://localhost:5173/ no navegador: a Prévia Mestre deve aparecer (somente nessa página independente).
+2. Abra a extensão dentro de uma sala Owlbear como GM: deve aparecer Painel do Mestre.
+3. Abra a extensão dentro da mesma sala como PLAYER: não deve aparecer Painel do Mestre nem Prévia Mestre. Deve aparecer "Compartilhar com mestre" se o SDK validar o jogador.
+4. Se aparecer "Acesso do Owlbear não validado", o acesso administrativo está bloqueado; esse aviso indica falha na inicialização/validação do SDK e precisa ser investigado, não contornado.
+
+Importante:
+- A documentação do Owlbear informa que o popover da extensão é carregado em um iframe e que OBR.isAvailable indica se a página está incorporada ao Owlbear.
+- A prévia local não pode ser usada dentro de uma sala, mesmo que o hostname seja localhost.
+- Não apague .git ao copiar os arquivos para o repositório.
+- Faça backup JSON antes de substituir arquivos.
+
+Validação desta correção:
+- 199 testes automatizados aprovados.
+- npm run build concluído.
+- Teste novo cobre iframe com SDK indisponível: começa como UNVERIFIED e não libera prévia.

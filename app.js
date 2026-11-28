@@ -4,12 +4,13 @@ import {WEAPON_PROFICIENCIES,WEAPON_AMMO_TYPES,WEAPON_AMMO_CALIBRES,weaponAmmoCh
 import {VULCAN_VOCATIONS,VULCAN_ITEMS,VULCAN_ITEM_CATEGORIES,EQUIPMENT_CATALOG,EQUIPMENT_CATEGORIES,VULCAN_PROFILE_ABILITIES,VULCAN_TALENTS,VULCAN_LEVEL_MILESTONES,getVulcanItem,getEquipmentUseRule,getVulcanVocation,vocationPrerequisite,VULCAN_ITEM_EFFECTS,impetoCapacity} from './vulcan.js';
 import {PROTECTION_MODS,protectionCardDetails,canAddProtectionMod,applyProtectionMod,planProtectionPurchase,spendArmorPoint,correctArmorPoint,setProtectionEquipped,isProtectionEquipped,activeProtectionSummary,addWeaponMod,weaponModDescription,isBackpack,backpackSpace,backpackCapacityBonus,setBackpackEquipped,upgradeBackpack,createAmmoEntry,changeAmmo,changeCharges,addAmmoPack,addConsumablePot,prepareArrow,addCatalogEquipment,changeEquipmentUses} from './equipment.js';
 import {GM_STORAGE_KEY,FEAR_ELEMENTS,createGmSheet,normalizeGmCollection,normalizeGmSheet,gmElementList} from './gm-data.js';
-import {createRoomBridge} from './gm-bridge.js';
+import {createRoomBridge,canAccessMasterPanel,canShowStandalonePreview} from './gm-bridge.js';
 import {renderGmScreen} from './gm-view.js';
 import {createNpcInventoryUI,addNpcCatalogItem,addNpcCustomItem,addNpcWeapon,addNpcAmmo,npcRocketAction} from './gm-inventory.js';
 import {FOLDER_LIMIT,FOLDER_COLORS,normalizeFolderCollection,createFolder,canUseFolderName,moveFolder,canMoveFolder,deleteFolderKeepingContents,folderPath,folderChoices,importFolderCollection} from './folders.js';
 
 const root=document.getElementById('app');
+// A prévia local só pode existir fora de qualquer iframe/sala do Owlbear; em contexto incorporado, falha de SDK bloqueia acesso.
 const opNote=document.createElement('div');
 opNote.className='op-hover-rule';opNote.setAttribute('role','tooltip');opNote.hidden=true;document.body.append(opNote);
 function revealRuleNote(el){
@@ -37,7 +38,7 @@ let gmTokenId=new URLSearchParams(location.search).get('op2Token')||new URLSearc
 let gmTokenLink=null;
 const gmTokenLinking=new URLSearchParams(location.search).has('op2Link');
 let shareTimer=null;
-function canGM(){return gmBridge.state.role==='GM'||(gmBridge.state.role==='STANDALONE'&&gmPreview&&!gmTokenId);}
+function canGM(){return canAccessMasterPanel({role:gmBridge.state.role,preview:gmPreview,hasToken:Boolean(gmTokenId),hostname:location.hostname,embedded:gmBridge.state.embedded});}
 function saveGM(){try{localStorage.setItem(GM_STORAGE_KEY,JSON.stringify(gmSheets));return true;}catch(err){console.error(err);toast('Não foi possível salvar a ficha do mestre. Exporte um backup e verifique o espaço do navegador.',true);return false;}}
 function loadGM(){try{gmSheets=normalizeGmCollection(JSON.parse(localStorage.getItem(GM_STORAGE_KEY)||'[]'));}catch{gmSheets=[];}}
 function gmFileBackup(){if(!canGM())return;const backup=makeExport(characters,folders);backup.gmSheets=gmSheets;const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='fichas-op2-backup-com-mestre.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
@@ -327,7 +328,7 @@ function render(){
  const c=current();const d=derive(c);const occ=(c.ruleset==='vulcan'?VULCAN_VOCATIONS:OCCUPATIONS).find(o=>o.id===c.occupation);const profile=(c.ruleset==='vulcan'?VULCAN_PROFILE_ABILITIES:PROFILES).find(p=>p.id===c.profile);
  root.innerHTML=`<div class="app-shell theme-${esc(c.profile||'neutral')}" data-ui-size="${uiSize}">
  <header class="topbar"><div class="brand"><div><strong>ARQUIVO DE AGENTES</strong><small>Ficha OP II · não oficial</small></div></div>
- <div class="top-actions"><label class="op-size-control" title="Alterar o tamanho da janela e a escala da interface"><span>Janela</span><select aria-label="Tamanho da janela" data-ui-size>${Object.entries(UI_SIZES).map(([key,config])=>`<option value="${key}" ${key===uiSize?'selected':''}>${config.label}</option>`).join('')}</select></label>${gmBridge.state.role==='GM'?'<button class="btn primary" data-action="gm-open">Painel do Mestre</button>':gmBridge.state.role==='STANDALONE'?'<button class="btn quiet" data-action="gm-preview">Prévia Mestre</button>':''}${gmBridge.state.role==='PLAYER'?`<button class="btn ${gmBridge.state.sharedCharacterId===c.id?'primary':'quiet'}" data-action="gm-share">${gmBridge.state.sharedCharacterId===c.id?'✓ Compartilhando com mestre':'Compartilhar com mestre'}</button>`:''}<span id="save-status" class="save-status">Salvo neste navegador</span><button class="btn quiet" data-action="export-all" title="Baixar backup de todas as fichas">Exportar JSON</button><button class="btn quiet" data-action="import">Importar JSON</button></div></header>
+ <div class="top-actions"><label class="op-size-control" title="Alterar o tamanho da janela e a escala da interface"><span>Janela</span><select aria-label="Tamanho da janela" data-ui-size>${Object.entries(UI_SIZES).map(([key,config])=>`<option value="${key}" ${key===uiSize?'selected':''}>${config.label}</option>`).join('')}</select></label>${gmBridge.state.role==='GM'?'<button class="btn primary" data-action="gm-open">Painel do Mestre</button>':canShowStandalonePreview({role:gmBridge.state.role,hostname:location.hostname,embedded:gmBridge.state.embedded,hasToken:Boolean(gmTokenId)})?'<button class="btn quiet" data-action="gm-preview">Prévia Mestre</button>':''}${gmBridge.state.role==='UNVERIFIED'&&gmBridge.state.embedded?'<span class="access-warning" role="status" title="${esc(gmBridge.state.error||'O SDK do Owlbear não confirmou seu papel. O acesso administrativo foi bloqueado por segurança.')}">Acesso do Owlbear não validado</span>':''}${gmBridge.state.role==='PLAYER'?`<button class="btn ${gmBridge.state.sharedCharacterId===c.id?'primary':'quiet'}" data-action="gm-share">${gmBridge.state.sharedCharacterId===c.id?'✓ Compartilhando com mestre':'Compartilhar com mestre'}</button>`:''}<span id="save-status" class="save-status">Salvo neste navegador</span><button class="btn quiet" data-action="export-all" title="Baixar backup de todas as fichas">Exportar JSON</button><button class="btn quiet" data-action="import">Importar JSON</button></div></header>
  <div class="workspace"><aside class="sidebar"><div class="sidebar-title"><span>PERSONAGENS <span class="counter">${characters.length}</span></span><div class="side-create-controls"><button class="btn tiny" data-action="add-folder" title="Criar pasta">+ Pasta</button><button class="btn square" data-action="new" title="Criar ficha">+</button></div></div>
  <div class="character-list">${renderCharacterList(c)}</div>
  <div class="side-bottom"><span class="offline-dot"></span><strong>Modo local</strong><p>As fichas ficam neste navegador. Use o backup JSON para levá-las a outro dispositivo.</p><button class="btn side-backup" data-action="export-current">Exportar esta ficha</button></div></aside>
@@ -908,7 +909,7 @@ async function gmInventoryAction(btn){
 }
 async function gmAction(btn){
  const action=btn.dataset.action,id=btn.dataset.id;
- if(action==='gm-preview'){gmPreview=true;gmActive=true;gmMode='list';render();return;}
+ if(action==='gm-preview'){if(!canShowStandalonePreview({role:gmBridge.state.role,hostname:location.hostname,embedded:gmBridge.state.embedded,hasToken:Boolean(gmTokenId)})){toast('A prévia do mestre só está disponível fora do Owlbear, em uma página local de desenvolvimento.',true);return;}gmPreview=true;gmActive=true;gmMode='list';render();return;}
  if(action==='gm-open'){if(!canGM())return;gmActive=true;gmMode='list';render();return;}
  if(action==='gm-exit'){gmActive=false;gmPreview=false;gmMode='list';render();return;}
  if(action==='gm-share'){
@@ -1303,7 +1304,7 @@ importFile.addEventListener('change',async()=>{
   if(file.size>8_000_000)throw new Error('Arquivo muito grande para este protótipo (limite: 8 MB).');
   const content=JSON.parse(await file.text());
   if(content.format!=='ficha-op2-comunidade')throw new Error('Importe um JSON exportado por esta extensão. A importação de fichas de playtest de outros programas ainda não foi implementada.');
-  if(Array.isArray(content.gmSheets)){if(!canGM()&&gmBridge.state.role!=='STANDALONE')throw new Error('Somente o mestre pode importar fichas de NPCs e Monstros.');gmSheets.push(...normalizeGmCollection(content.gmSheets).map(s=>({...s,id:makeId()})));gmSheets=gmSheets.slice(0,150);saveGM();}
+  if(Array.isArray(content.gmSheets)){if(!canGM())throw new Error('Somente o mestre da sala ou a prévia local de desenvolvimento pode importar fichas de NPCs e Monstros.');gmSheets.push(...normalizeGmCollection(content.gmSheets).map(s=>({...s,id:makeId()})));gmSheets=gmSheets.slice(0,150);saveGM();}
   const incoming=parseCollection(content);importFolderCollection(folders,content.folders,incoming);for(const char of incoming){char.id=makeId();characters.push(char);}currentId=incoming.length?characters.at(-incoming.length).id:currentId;activeTab='resumo';editingSheet=false;sheetSide='front';save();render();toast(`${incoming.length} ficha(s) importada(s).`);
  }catch(err){toast(err.message||'Falha ao importar JSON.',true);}finally{importFile.value='';}
 });
