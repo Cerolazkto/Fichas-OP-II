@@ -1,5 +1,6 @@
 import {mkdir,copyFile,readFile,rm,access} from 'node:fs/promises';
 import path from 'node:path';
+import {execFileSync} from 'node:child_process';
 
 // Resolva automaticamente os imports locais: novos módulos não ficam de fora
 // quando a aplicação cresce (GM, inventário e futuras funcionalidades).
@@ -22,6 +23,12 @@ async function traverse(file){
  }
 }
 await traverse('app.js');
+// Um módulo com erro de sintaxe impede a extensão de abrir, mesmo se todos os arquivos existirem.
+// Valide ANTES de copiar dist/: o build deve falhar e evitar uma publicação quebrada.
+for(const file of [...required].filter(f=>f.endsWith('.js'))){
+ try{execFileSync(process.execPath,['--check',path.join(root,file)],{stdio:'pipe'});}
+ catch(err){throw new Error(`JavaScript inválido em ${file}:\n${String(err.stderr||err.message)}`);}
+}
 await rm('dist',{recursive:true,force:true});
 await mkdir('dist',{recursive:true});
 for(const file of required){
