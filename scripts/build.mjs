@@ -7,7 +7,7 @@ import {execFileSync} from 'node:child_process';
 const root=process.cwd();
 const required=new Set(['index.html','app.js','style.css','manifest.json','icon.svg']);
 const scanned=new Set();
-const references=/\b(?:from\s*|import\s*\(\s*|import\s*)["'](\.{1,2}\/[^"']+\.js)["']/g;
+const references=/\b(?:from\s*|import\s*\(\s*|import\s*)["'](\.{1,2}\/[^"']+\.js)(?:\?[^"']*)?["']/g;
 
 async function traverse(file){
  if(scanned.has(file))return;

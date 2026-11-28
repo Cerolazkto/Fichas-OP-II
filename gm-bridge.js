@@ -138,26 +138,76 @@ export function createRoomBridge(){
  async function init({onChange,getCharacter}={}){
   state.callback=onChange||(()=>{});state.publisher=getCharacter||(()=>null);
   if(!state.embedded){changed();return state;}
+
+  // A autenticação (GM/PLAYER) é a única etapa que decide as permissões.
+  // Falha de sincronização, roster ou menu de tokens NÃO invalida um jogador
+  // que já foi identificado com segurança pelo próprio Owlbear.
+  let obr;
   try{
-   const mod=await import('https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm');const obr=mod.default;
-   if(!obr?.isAvailable){state.role='UNVERIFIED';state.error='O SDK não confirmou que esta página está incorporada ao Owlbear Rodeo.';changed();return state;}
-   await new Promise(resolve=>obr.onReady(resolve));state.obr=obr;state.sdkAvailable=true;
+   const mod=await import('https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm');
+   obr=mod.default;
+   if(!obr?.isAvailable)throw Error('O SDK não confirmou que esta página está incorporada ao Owlbear Rodeo.');
+   await new Promise((resolve,reject)=>{
+    let done=false;
+    const timer=setTimeout(()=>{if(!done){done=true;reject(Error('O Owlbear não concluiu a inicialização da extensão.'));}},10000);
+    try{obr.onReady(()=>{if(!done){done=true;clearTimeout(timer);resolve();}});}
+    catch(err){done=true;clearTimeout(timer);reject(err);}
+   });
    const role=await obr.player.getRole();
-   if(role!=='GM'&&role!=='PLAYER'){state.role='UNVERIFIED';state.error='O Owlbear não retornou um papel válido para este participante.';changed();return state;}
-   state.role=role;state.playerId=await obr.player.getId();state.ready=true;
-   obr.broadcast.onMessage(CHANNEL,event=>{onMessage(event).catch(console.warn);});
-   obr.party.onChange(()=>{refreshRoster().catch(console.warn);});
-   // O menu Acessar ficha é visível para um token selecionado; o modal faz a checagem de acesso.
-   await obr.contextMenu.create({id:`${GM_NAMESPACE}/abrir`,icons:[{icon:new URL('./icon.svg',location.href).href,label:'Acessar ficha',filter:{max:1,every:[{key:'layer',value:'CHARACTER'}]}}],onClick:context=>{openTokenModal(context.items[0].id,'view').catch(console.warn);}});
-   await obr.contextMenu.create({id:`${GM_NAMESPACE}/vincular`,icons:[{icon:new URL('./icon.svg',location.href).href,label:'Vincular ficha',filter:{max:1,roles:['GM'],every:[{key:'layer',value:'CHARACTER'}]}}],onClick:context=>{openTokenModal(context.items[0].id,'link').catch(console.warn);}});
-   await refreshRoster();
-   if(state.role==='GM'){
-    const keys=await crypto.subtle.generateKey({name:'RSA-OAEP',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['encrypt','decrypt']);gmPrivate=keys.privateKey;gmKey=keys.publicKey;
-    await hello();
-   }else if(!new URLSearchParams(location.search).has('op2Token')&&!new URLSearchParams(location.search).has('op2Link'))await obr.player.setMetadata({[INDEX_META]:[]});
+   if(role!=='GM'&&role!=='PLAYER')throw Error('O Owlbear não retornou um papel válido para este participante.');
+   state.obr=obr;state.sdkAvailable=true;state.role=role;state.ready=true;state.error='';
    changed();
-  }catch(err){state.role=state.embedded?'UNVERIFIED':'STANDALONE';state.error=String(err?.message||err);console.warn('Não foi possível validar a sessão do Owlbear; acesso administrativo bloqueado.',err);changed();}
-  return state;
+  }catch(err){
+   state.role='UNVERIFIED';state.ready=false;state.error=String(err?.message||err);
+   console.warn('A identificação pelo Owlbear falhou; acesso de mestre bloqueado.',err);
+   changed();return state;
+  }
+
+  // Recursos acessórios são isolados: se o PLAYER não tiver permissão para
+  // registrar um context menu, ele continua reconhecido como PLAYER.
+  async function optionalFeature(label,task){
+   try{await task();}
+   catch(err){console.warn(`Owlbear: ${label} indisponível (papel ${state.role}).`,err);}
+  }
+  await optionalFeature('identificação da conexão',async()=>{state.playerId=await obr.player.getId();});
+  await optionalFeature('mudanças de papel',async()=>{
+   if(typeof obr.player.onChange!=='function')return;
+   obr.player.onChange(player=>{
+    if(player?.role!=='GM'&&player?.role!=='PLAYER'){
+     state.role='UNVERIFIED';state.ready=false;state.error='Não foi possível verificar o papel atualizado do jogador.';
+    }else{
+     state.role=player.role;state.ready=true;state.error='';
+     if(state.role!=='GM'){gmPrivate=null;gmKey=null;state.snapshots.clear();}
+    }
+    changed();
+   });
+  });
+  await optionalFeature('transmissão de fichas',async()=>{
+   obr.broadcast.onMessage(CHANNEL,event=>{onMessage(event).catch(console.warn);});
+  });
+  await optionalFeature('atualização da sala',async()=>{
+   obr.party.onChange(()=>{refreshRoster().catch(console.warn);});
+  });
+  await optionalFeature('menu Acessar ficha',async()=>{
+   await obr.contextMenu.create({id:`${GM_NAMESPACE}/abrir`,icons:[{icon:new URL('./icon.svg',location.href).href,label:'Acessar ficha',filter:{max:1,every:[{key:'layer',value:'CHARACTER'}]}}],onClick:context=>{openTokenModal(context.items[0].id,'view').catch(console.warn);}});
+  });
+  if(state.role==='GM'){
+   await optionalFeature('menu Vincular ficha',async()=>{
+    await obr.contextMenu.create({id:`${GM_NAMESPACE}/vincular`,icons:[{icon:new URL('./icon.svg',location.href).href,label:'Vincular ficha',filter:{max:1,roles:['GM'],every:[{key:'layer',value:'CHARACTER'}]}}],onClick:context=>{openTokenModal(context.items[0].id,'link').catch(console.warn);}});
+   });
+  }
+  await optionalFeature('lista de participantes',refreshRoster);
+  if(state.role==='GM'){
+   await optionalFeature('chave de compartilhamento',async()=>{
+    const keys=await crypto.subtle.generateKey({name:'RSA-OAEP',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['encrypt','decrypt']);
+    gmPrivate=keys.privateKey;gmKey=keys.publicKey;
+    await hello();
+   });
+  }else if(state.role==='PLAYER'&&!new URLSearchParams(location.search).has('op2Token')&&!new URLSearchParams(location.search).has('op2Link')){
+   await optionalFeature('índice de ficha compartilhada',async()=>{await obr.player.setMetadata({[INDEX_META]:[]});});
+  }
+  changed();return state;
  }
+
  return {state,init,setSharing,publish,refreshRoster,findSharedIndex,linkToken,clearToken,getTokenLink,openTokenModal,requestShared:async()=>{if(state.role==='GM')await hello();},isGM:()=>state.role==='GM'};
 }

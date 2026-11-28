@@ -4,7 +4,7 @@ import {WEAPON_PROFICIENCIES,WEAPON_AMMO_TYPES,WEAPON_AMMO_CALIBRES,weaponAmmoCh
 import {VULCAN_VOCATIONS,VULCAN_ITEMS,VULCAN_ITEM_CATEGORIES,EQUIPMENT_CATALOG,EQUIPMENT_CATEGORIES,VULCAN_PROFILE_ABILITIES,VULCAN_TALENTS,VULCAN_LEVEL_MILESTONES,getVulcanItem,getEquipmentUseRule,getVulcanVocation,vocationPrerequisite,VULCAN_ITEM_EFFECTS,impetoCapacity} from './vulcan.js';
 import {PROTECTION_MODS,protectionCardDetails,canAddProtectionMod,applyProtectionMod,planProtectionPurchase,spendArmorPoint,correctArmorPoint,setProtectionEquipped,isProtectionEquipped,activeProtectionSummary,addWeaponMod,weaponModDescription,isBackpack,backpackSpace,backpackCapacityBonus,setBackpackEquipped,upgradeBackpack,createAmmoEntry,changeAmmo,changeCharges,addAmmoPack,addConsumablePot,prepareArrow,addCatalogEquipment,changeEquipmentUses} from './equipment.js';
 import {GM_STORAGE_KEY,FEAR_ELEMENTS,createGmSheet,normalizeGmCollection,normalizeGmSheet,gmElementList} from './gm-data.js';
-import {createRoomBridge,canAccessMasterPanel,canShowStandalonePreview} from './gm-bridge.js';
+import {createRoomBridge,canAccessMasterPanel,canShowStandalonePreview} from './gm-bridge.js?v=0.1.16-sdk-role-fix-1';
 import {renderGmScreen} from './gm-view.js';
 import {createNpcInventoryUI,addNpcCatalogItem,addNpcCustomItem,addNpcWeapon,addNpcAmmo,npcRocketAction} from './gm-inventory.js';
 import {FOLDER_LIMIT,FOLDER_COLORS,normalizeFolderCollection,createFolder,canUseFolderName,moveFolder,canMoveFolder,deleteFolderKeepingContents,folderPath,folderChoices,importFolderCollection} from './folders.js';
