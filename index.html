@@ -4,4 +4,29 @@
 <link rel="icon" href="./icon.svg" type="image/svg+xml"/><link rel="stylesheet" href="./style.css"/></head>
 <body><div id="app"><div class="boot">Abrindo fichas…</div></div><input id="import-file" type="file" accept=".json,application/json" hidden/>
 <input id="gm-portrait-file" type="file" accept="image/jpeg,image/png,image/webp" hidden/>
-<input id="portrait-file" type="file" accept="image/jpeg,image/png,image/webp" hidden/><script type="module" src="./app.js"></script></body></html>
+<input id="portrait-file" type="file" accept="image/jpeg,image/png,image/webp" hidden/><script>
+// Um erro de importação impediria app.js de rodar, deixando a tela inicial eterna.
+// Esta proteção apenas informa o problema: NÃO altera nem apaga fichas salvas.
+(()=>{
+ let issue='';
+ window.addEventListener('error',event=>{
+  const target=event.target;
+  if(target?.tagName==='SCRIPT'||target?.tagName==='LINK')issue=`Falha ao carregar ${target.src||target.href||'um arquivo'}.`;
+  else if(event.message)issue=String(event.message);
+ },true);
+ window.addEventListener('unhandledrejection',event=>{issue=String(event.reason?.message||event.reason||'Falha inesperada ao iniciar.');});
+ setTimeout(()=>{
+  const loader=document.querySelector('#app > .boot');
+  if(!loader)return;
+  loader.textContent='Não foi possível abrir as fichas.';
+  loader.style.textAlign='center';
+  loader.style.padding='50px 20px';
+  const info=document.createElement('p');info.style.maxWidth='540px';info.style.margin='20px auto';
+  info.textContent=issue||'A interface não iniciou. Verifique os arquivos JavaScript da publicação e o Console (F12).';
+  loader.append(info);
+  const hint=document.createElement('p');hint.textContent='Suas fichas locais NÃO foram apagadas. Não limpe os dados do navegador.';
+  hint.style.fontSize='13px';loader.append(hint);
+ },7000);
+})();
+</script>
+<script type="module" src="./app.js"></script></body></html>

@@ -1,5 +1,38 @@
-import {mkdir,copyFile} from 'node:fs/promises';
-const files=['index.html','app.js','core.js','folders.js','vulcan.js','weapons.js','equipment.js','gm-data.js','gm-bridge.js','gm-view.js','gm-inventory.js','style.css','manifest.json','icon.svg'];
+import {mkdir,copyFile,readFile,rm,access} from 'node:fs/promises';
+import path from 'node:path';
+
+// Resolva automaticamente os imports locais: novos módulos não ficam de fora
+// quando a aplicação cresce (GM, inventário e futuras funcionalidades).
+const root=process.cwd();
+const required=new Set(['index.html','app.js','style.css','manifest.json','icon.svg']);
+const scanned=new Set();
+const references=/\b(?:from\s*|import\s*\(\s*|import\s*)["'](\.{1,2}\/[^"']+\.js)["']/g;
+
+async function traverse(file){
+ if(scanned.has(file))return;
+ scanned.add(file);
+ let code;
+ try{code=await readFile(path.join(root,file),'utf8');}
+ catch{throw new Error(`Módulo ausente: ${file}. O deploy foi interrompido para evitar a tela “Abrindo fichas...”`);}
+ for(const match of code.matchAll(references)){
+  const dep=path.posix.normalize(path.posix.join(path.posix.dirname(file),match[1]));
+  if(dep.startsWith('../')||path.posix.isAbsolute(dep))throw Error(`Importação fora do projeto: ${dep}`);
+  required.add(dep);
+  await traverse(dep);
+ }
+}
+await traverse('app.js');
+await rm('dist',{recursive:true,force:true});
 await mkdir('dist',{recursive:true});
-for(const file of files)await copyFile(file,`dist/${file}`);
-console.log('Build estático criado em dist/');
+for(const file of required){
+ try{await access(path.join(root,file));}
+ catch{throw new Error(`Arquivo de publicação ausente: ${file}`);}
+ const output=path.join(root,'dist',file);
+ await mkdir(path.dirname(output),{recursive:true});
+ await copyFile(path.join(root,file),output);
+}
+// Garantia adicional: os quatro módulos do Painel do Mestre devem existir.
+for(const name of ['gm-data.js','gm-bridge.js','gm-view.js','gm-inventory.js']){
+ if(!required.has(name))throw new Error(`Falha na resolução de ${name} — verifique app.js.`);
+}
+console.log('Build estático criado em dist/ com '+required.size+' arquivos: '+[...required].join(', '));
