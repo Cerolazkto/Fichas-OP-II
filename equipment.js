@@ -1,6 +1,53 @@
 /** Regras da mesa: extensões de inventário consolidadas até a v0.1.15. */
 import {weaponStats,canAddWeaponMod,WEAPON_MODS,ammoPack,AMMO_MODS} from './weapons.js';
 import {getEquipmentUseRule,getVulcanItem,PROTECTION_ITEMS} from './vulcan.js';
+/** Equipamentos utilitários com efeitos mensuráveis no inventário (Vulcan v6, pág. 52). */
+export function isBackpack(item){
+ if(!item)return false;
+ const reference=item.sourceId?getVulcanItem(item.sourceId):null;
+ return reference?reference.name==='Mochila':String(item.name||'').trim()==='Mochila';
+}
+export function backpackSpace(item){
+ return isBackpack(item)&&item.equipped===true&&Number(item.quantity)>0
+  ?(item.modifications?.mochila_ampliada?8:4):0;
+}
+/** Mochilas não acumulam capacidade; só uma pode estar vestida. */
+export function backpackCapacityBonus(gearList){
+ return Math.max(0,...(gearList||[]).map(backpackSpace));
+}
+export function setBackpackEquipped(gearList,id,worn){
+ const item=(gearList||[]).find(x=>x.id===id);
+ if(!isBackpack(item)||Number(item.quantity)<=0)return false;
+ if(worn)for(const other of gearList)if(other!==item&&isBackpack(other))other.equipped=false;
+ item.equipped=Boolean(worn);
+ return true;
+}
+export function upgradeBackpack(item){
+ if(!isBackpack(item)||item.modifications?.mochila_ampliada)return false;
+ item.modifications={...(item.modifications||{}),mochila_ampliada:true};
+ item.cost=(Number(item.cost)||0)+1;return true;
+}
+/** Cálculo único para agentes e NPCs; kits perdem carga conforme são usados. */
+export function inventoryUsedSlots(items){
+ return Math.round((items||[]).reduce((sum,item)=>{
+  const value=Number.isFinite(item?.load)?Math.max(0,item.load):0;
+  const quantity=Math.max(0,Math.trunc(Number(item?.quantity)||0));
+  const use=getEquipmentUseRule(item);
+  if(use?.decreasingLoad&&item?.consumable){
+   const used=Math.max(0,Number(item.consumable.total)-Number(item.consumable.remaining));
+   return sum+Math.max(0,value*quantity-used);
+  }
+  return sum+value*quantity;
+ },0)*100)/100;
+}
+export function reconcileBackpacks(items){
+ let found=false;
+ for(const item of items||[])if(isBackpack(item)){
+  if(!Number(item.quantity)||found)item.equipped=false;
+  else if(item.equipped===true)found=true;
+ }
+ return items;
+}
 export const PROTECTION_MODS=Object.freeze([
  {id:'reforcada',name:'Reforçada',cost:2,loadDelta:.5,effect:'+1 Armadura; +0,5 carga.'},
  {id:'leve',name:'Leve',cost:1,loadDelta:-.5,effect:'−0,5 carga, mínimo de 0,5; incompatível com Reforçada.'},
@@ -157,7 +204,14 @@ export function prepareArrow(gearList,calibre,modification,id){
 }
 
 /** Adição ao catálogo v0.1.15: preserva unidades individuais de itens multiuso. */
-export function addCatalogEquipment(gearList,item,newId){
+export function addCatalogEquipment(gearList,item,newId,options={}){
+ if(item?.name==='Mochila'){
+  const upgraded=options.backpackUpgraded===true;
+  const gear={id:newId,name:'Mochila',quantity:1,notes:'',sourceId:item.id,
+   category:item.category,cost:(Number(item.cost)||0)+(upgraded?1:0),load:0,equipped:false,
+   modifications:upgraded?{mochila_ampliada:true}:{}};
+  gearList.push(gear);return gear;
+ }
  const usage=getEquipmentUseRule(item);
  const existing=gearList.find(g=>g.sourceId===item.id&&!g.protectionSlot&&(!usage||usage.uses===1));
  if(existing&&usage?.uses===1){

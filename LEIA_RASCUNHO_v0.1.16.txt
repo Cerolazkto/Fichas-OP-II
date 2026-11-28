@@ -1,0 +1,108 @@
+FICHA OP II v0.1.16 — RASCUNHO PARA TESTES
+ATUALIZAÇÃO DO MESTRE — NÃO PUBLICAR ANTES DA APROVAÇÃO
+
+1. ANTES DE SUBSTITUIR ARQUIVOS
+   - Abra a v0.1.15 e exporte um backup JSON de todas as fichas.
+   - Extraia este ZIP e copie o conteúdo para a raiz do seu repositório Fichas-OP-II.
+   - NÃO apague a pasta oculta .git.
+
+2. TESTE LOCAL
+   npm.cmd test
+   npm.cmd run build
+   npm.cmd run dev
+   Abra http://localhost:5173
+   Clique em "Prévia Mestre", disponível fora do Owlbear somente para testar.
+   Experimente criar um NPC, definir Vocação, PV e dados de perícia.
+   Dentro da ficha do NPC, use o mesmo Catálogo dos personagens.
+   - Adicione Colete Tático com Reforçada; teste Vestir e gastar Armadura.
+   - Adicione Pote de Veneno e Flechas; abra Criador de Munições e prepare uma Venenosa.
+   - Abra Criador de Armas e adicione uma arma (ou lança-foguetes Tático de duas mãos).
+   - Cadastre um foguete, recarregue o lançador e marque o disparo.
+   - Teste Item personalizado e edição de nome/quantidade/notas.
+   Volte ao Painel e reabra o NPC: os itens, modificações e usos devem estar salvos.
+   Os preços (PC) são apenas referência; NPC não tem saldo de riqueza próprio.
+   Experimente criar um monstro com vários elementos, um deles Medo (mesmo
+   secundário), adicionar ações e poderes e preencher o Enigma do Medo.
+   Em NPC e Monstro, teste Adicionar/Trocar/Remover retrato (JPG/PNG/WebP).
+   Confira as perícias com seu atributo-base e, no Monstro, a rolagem combinada.
+   Confira que a opção Outro NÃO aparece na lista de elementos.
+   Alterne o elemento principal para comparar as cores da ficha: Sangue
+   vermelho, Morte preto, Energia roxo e Medo azul bem claro. Volte às fichas e reabra a prévia:
+   os NPCs/monstros devem permanecer salvos.
+
+3. TESTE NA SALA DO OWLBEAR (REQUER URL ACESSÍVEL AOS PARTICIPANTES)
+   - O usuário que está com papel GM vê "Painel do Mestre".
+   - Cada jogador escolhe a ficha ativa e clica "Compartilhar com mestre".
+   - GM abre painel, consulta a ficha em modo somente leitura.
+   - No menu de contexto de um token na camada PERSONAGEM, GM clica
+     "Vincular ficha" e escolhe ficha de jogador/NPC/monstro.
+   - Depois, "Acessar ficha" abre a consulta vinculada.
+   - O menu de vincular é exclusivo do GM; fichas secretas de NPC/monstro
+     não são disponibilizadas para jogadores.
+
+4. PROTEÇÃO DE DADOS / LIMITAÇÕES DO RASCUNHO
+   - A transmissão de ficha entre jogador e mestre usa chaves efêmeras,
+     RSA-OAEP + AES-GCM; os dados completos não são colocados no token.
+   - O compartilhamento é OPT-IN: o jogador decide quando enviar.
+   - O jogador pode compartilhar uma ficha por vez; alterações feitas na ficha ativa
+     são reenviadas ao mestre enquanto a extensão está aberta.
+   - O mestre vê somente uma cópia de consulta, sem poder editar as fichas dos jogadores.
+   - Mestre e jogadores precisam estar conectados à mesma sala com a extensão
+     aberta para sincronizar. Não há sincronização persistente entre sessões.
+   - Apenas os nomes/IDs das fichas compartilhadas entram nos metadados
+     usados para o seletor de vínculo. O conteúdo da ficha é criptografado.
+   - Retratos são compactados e salvos no navegador do mestre. A importação
+     JSON de backup suporta arquivos de até 8 MB, incluindo retratos.
+   - NPCs e monstros ficam somente no navegador do mestre; use "Exportar backup"
+     no Painel do Mestre para incluí-los no JSON.
+   - O SDK Owlbear é carregado por CDN na sala; requer conexão ativa.
+   - A integração multiplayer não foi validada em uma sala Owlbear real com
+     contas separadas. O teste automatizado simula GM/jogador e cobre a
+     criptografia, consulta e vínculo, mas precisa da sua verificação real.
+   - Rodar em localhost pode exibir a Prévia Mestre; isso não simula papéis
+     reais e não libera os dados de outro jogador.
+
+5. PRESERVAÇÃO
+   - Não alteramos a STORAGE_KEY das fichas de agentes:
+       ficha-op2-comunidade/v1
+   - Dados do mestre são salvos separadamente:
+       ficha-op2-comunidade/v1/mestre
+   - O manifesto mantém a descrição aprovada, exatamente:
+       Fichas editáveis para Ordem II. Projeto não oficial.
+   - A correção do workflow de GitHub Pages, com BUILD e DEPLOY separados,
+     foi preservada neste pacote, para não repetir o problema da v0.1.15.
+
+NÃO EXECUTE git push ANTES DE APROVAR O RASCUNHO.
+
+AJUSTES DESTA PRÉVIA (Painel e NPCs):
+- Lista do mestre mostra retrato (miniatura compactada), PV e PD atuais/máximos sem abrir a ficha; detalhes continuam apenas para consulta.
+- Compartilhamento cifra também a miniatura, sem enviar a foto completa, condicionado à permissão do jogador.
+- NPCs agora possuem Físico, Mente e Emoção, com padrão d6 ao migrar fichas antigas; perícias rolam atributo + treinamento.
+- Elemento Medo: fundo escuro com realces azul claro, no mesmo estilo dos outros elementos.
+- Testes locais e simulação de sala passaram; o fluxo em dois computadores na sala Owlbear depende de conferência do mestre.
+
+AUDITORIA DE EQUIPAMENTOS — 28/11/2026
+- Mochila: veste/guarda (+4 espaços), aprimora (+1 PC para +8 espaços), 0 espaço próprio, sem somar mochilas; inclui NPCs e backups.
+- A mochila começa guardada para não aplicar bônus sem equipamento vestido.
+- No catálogo, é possível comprar a mochila já aprimorada. NPCs usam PC como referência, sem saldo econômico fictício.
+- CUIDADO: se você já havia digitado +4 ou +8 manualmente em "Bônus de espaços" pela mochila, retire esse valor antes de vesti-la para não contar duas vezes.
+- A auditoria de todos os 73 equipamentos distintos está em AUDITORIA_EFEITOS_EQUIPAMENTOS_v0.1.16.md.
+- Efeitos condicionais de itens ainda sem automação foram listados; não são ativados em rolagens fora do contexto correto.
+
+
+ETAPA NOVA — REVISÃO DA INTERFACE (edição contextual):
+1. Faça backup JSON.
+2. Clique em Editar ficha e altere uma perícia diretamente na lista.
+3. Abra os lápis dos recursos, dos poderes e do inventário, testando a edição nos painéis sobre a ficha.
+4. A área inferior agora guarda apenas história, notas, condições e marcos de nível durante a edição.
+5. Passe o mouse nos dados de atributo ou nas notas ? para consultar regras.
+6. Use o seletor Janela para testar os tamanhos Compacta, Média e Ampla.
+7. No Owlbear, confira o redimensionamento do popover; fora dele, apenas a escala da página muda.
+8. Não faça push nesta prévia.
+
+REFINAMENTO DE INTERFACE v0.1.16:
+- Ajuda somente nos cabeçalhos das seções; perícias exibem a regra ao passar o mouse ou focar o dado, sem '?' repetidos.
+- Diário de história, condições, anotações e marcos sempre visível na frente da ficha.
+- Cards do inventário em colunas independentes; somente o card aberto aumenta sua altura.
+- Escolha de Perfil/Vocação/Ocupação em janela com nome, descrição, habilidade, aprimoramento e botão Escolher. Pré-requisitos antigos mantidos.
+- Rascunho para teste; não fazer push até aprovação.

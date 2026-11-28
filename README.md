@@ -1,8 +1,27 @@
-# Ficha OP II — v0.1.15
+# Ficha OP II — v0.1.16
 
-Extensão comunitária **não oficial** para Owlbear Rodeo. Esta versão consolida o novo criador de armas, cards de armas, proteções, consumíveis e itens comuns, além do criador unificado de munições.
+Extensão comunitária **não oficial** para Owlbear Rodeo. A v0.1.15 consolidou o novo criador de armas, cards de armas, proteções, consumíveis e itens comuns, além do criador unificado de munições.
 
-**Atualizações principais:**
+## Novidades — v0.1.16 (rascunho para o mestre)
+
+- **Painel do Mestre:** acessível quando o papel no Owlbear é `GM`. Jogadores podem compartilhar voluntariamente sua ficha ativa; o mestre consulta a cópia em modo somente leitura.
+- **Compartilhamento de fichas:** transmissão efêmera e criptografada (RSA-OAEP + AES-GCM, com divisão em mensagens compatíveis com os limites da API do Owlbear). Somente um índice de nome/ID fica nos metadados para seleção de vínculo. Não exige backend externo, mas requer GM e jogador online com a extensão aberta; a cópia da ficha **não persiste entre sessões**.
+- **Tokens:** menu de contexto “Vincular ficha” exclusivo do mestre e “Acessar ficha” para abrir a consulta do token. O token armazena somente uma referência à ficha, não o conteúdo nem segredos do monstro.
+- **Criador de NPC:** PV, vocação, perícias e **inventário integrado ao dos personagens**, em layout próprio com acento neutro/branco, sem perfil. Pode importar, trocar e remover um retrato local (JPG/PNG/WebP). As perícias mostram seu atributo-base, sem adicionar atributos à ficha simplificada.
+- **Criador de Monstro:** PV, atributos, perícias, **elementos múltiplos com um principal**, ações, poderes e seção “Enigma do Medo” disponível sempre que Medo estiver entre os elementos (inclusive como secundário). Retrato local e visual por elemento principal: Sangue vermelho, Morte preto, Energia roxo, Medo azul quase branco; Conhecimento dourado. A opção “Outro” foi removida; fichas antigas que a usavam como principal são migradas para Sangue, preservando os demais elementos válidos. Perícias indicam atributo-base e dados, com rolagem manual combinada (perícia + atributo). As informações não são transmitidas aos jogadores.
+- **Inventário dos NPCs:** o mestre acessa o mesmo catálogo de equipamentos dos personagens diretamente na ficha do NPC, com categoria, descrição, carga e PC de referência. Há criadores recolhíveis de armas e munições, preparação de flechas e cards de inventário também recolhíveis. São reutilizadas as regras de desgaste de Armadura, Vestir/Guardar, conflitos de proteções, modificações, usos e disparos manuais, além da recarga de foguetes consumindo uma unidade da reserva. O NPC não possui saldo de PC: adicionar equipamentos não desconta dinheiro fictício. Itens antigos digitados à mão são preservados na migração.
+- **Persistência local:** NPCs e monstros ficam na chave separada `ficha-op2-comunidade/v1/mestre`, incluída no backup geral do mestre. A chave anterior dos personagens não foi modificada.
+- **Teste local:** botão “Prévia Mestre” fora de uma sala Owlbear. Não simula permissões de uma sala real; o controle de papéis aplica-se ao uso dentro do Owlbear.
+
+**Retratos:** ficam somente no navegador do mestre e constam no backup JSON do mestre. Fotos são compactadas para reduzir o espaço usado. A importação aceita backups de até 8 MB. Os retratos de NPCs/monstros não são publicados como metadados dos tokens.
+
+**Importante:** a integração com múltiplas contas Owlbear ainda precisa de teste em sala real antes da publicação. O pacote inclui testes automatizados para os modelos, o fluxo local e o envio criptografado entre dois participantes simulados. Consulte `LEIA_RASCUNHO_v0.1.16.txt`. Mantenha backup JSON e não publique este rascunho sem validar.
+
+---
+
+## Histórico — v0.1.15
+
+**Atualizações principais da v0.1.15:**
 
 - **Armas:** criador personalizado com modificações selecionadas antes da compra, cálculo de dano, ataque, custo e carga. Cards recolhidos com dano e Pontaria/Luta visíveis.
 - **Proteções:** botão Vestir/Guardar ou Empunhar/Guardar, com trocas automáticas entre itens incompatíveis. Só itens em uso concedem efeitos. Armaduras têm Pontos de Armadura que se gastam; ao zerar, a proteção se perde mediante confirmação. Modificações podem ser compradas antes e depois da proteção.
@@ -38,6 +57,13 @@ Extensão comunitária e **não oficial** de fichas de Ordem Paranormal II para 
 - **Progressão:** pontos iniciais de perícia 4 + faces do dado de Mente na base Vulcan, +6 nos níveis 3, 6 e 9; PV/PD usam 3 pontos de progressão por nível (inclui nível 1) e mostram 15 quadradinhos por linha.
 - **Relações:** campo antigo removido de Anotações; textos anteriores migram para uma entrada do verso denominada “Relações anteriores” sem descartar as entradas já criadas.
 
+## Ajustes no Painel do Mestre (rascunho v0.1.16)
+
+- **Jogadores na sala:** cada card agora apresenta miniatura do retrato, PV atual/máximo e PD atual/máximo com indicadores visuais, sem abrir a ficha. A consulta detalhada continua somente leitura. O jogador deve autorizar o compartilhamento na sala. A miniatura (não a foto original) é compactada e transmitida cifrada; URLs externas que bloqueiam o processamento podem mostrar apenas a inicial.
+- **NPCs:** passam a ter atributos Físico, Mente e Emoção, usados nas rolagens de perícias (`dado da perícia + dado do atributo`) e identificados em cada perícia. NPCs de backups anteriores recebem d6 nos três atributos, preservando todo o inventário.
+- **Monstros de Medo:** fundo escuro como os demais elementos; o azul quase branco aparece nos títulos, molduras e detalhes, sem tela clara forçada.
+- A sincronização entre usuários ainda precisa de validação em uma sala real do Owlbear com dois participantes; testes simulados não equivalem a esse teste.
+
 ## O que continua manual
 
 Rolagens de dano, duração das condições e aplicação de RD permanecem sob controle da mesa. Vestir/guardar proteções é feito manualmente pelo botão próprio (incompatibilidades automáticas). O gasto de Pontos de Armadura é registrado manualmente no card: 1 ponto absorve até 10 de dano e, ao zerar, o item é perdido (com confirmação). Os atributos de ataque/dano e modificações adquiridas são mostrados nas notas do item. Munições e aplicações de potes não são consumidas por rolagens de dados. O botão **Recarregar** do lança-foguetes consome intencionalmente uma unidade da reserva de foguetes e exige uma ação de combate na mesa.
@@ -65,3 +91,27 @@ Desenvolvimento local: <http://localhost:5173/> e manifesto <http://localhost:51
 O workflow `.github/workflows/deploy-pages.yml` faz testes, build e deploy a cada push para `main`, desde que o repositório esteja com **Settings → Pages → Source: GitHub Actions**. Veja `PUBLICAR_NO_GITHUB.md` para os passos do Windows.
 
 Manifesto público do projeto: <https://cerolazkto.github.io/Fichas-OP-II/manifest.json> (a versão nova só estará disponível depois de publicar no GitHub).
+
+### Auditoria de equipamentos — rascunho 0.1.16 (28/11)
+
+Mochila passa a liberar +4 espaços quando vestida (ou +8 após aprimoramento de +1 PC), sem ocupar carga e sem acumular bônus de mochilas simultâneas. Disponível no inventário dos personagens e NPCs, com preservação de dados antigos. A lista dos 73 equipamentos do PDF, diferenciando funções automáticas, controles parciais e efeitos situacionais ainda manuais, encontra-se em `AUDITORIA_EFEITOS_EQUIPAMENTOS_v0.1.16.md`.
+
+**Importante:** remova qualquer bônus de espaço que tenha sido inserido manualmente para representar a mochila, evitando contagem duplicada.
+
+
+### Prévia v0.1.16 — edição contextual e tamanho da janela
+
+- **Editar ficha:** os dados de treinamento das perícias podem ser alterados diretamente na ficha; lápis ao lado de PV/PD, atributos, poderes e equipamentos abrem editores contextuais por cima da ficha. O menu inferior com abas mecânicas foi removido; o espaço inferior durante a edição fica reservado a história, condições, anotações e marcos por nível.
+- **Notas de regras:** aproxime o cursor ou foque pelo teclado os indicadores `?` ou os dados dos atributos para consultar breves explicações sem interferir nos botões de rolagem.
+- **Janela:** seletor Compacta/Média/Ampla altera a escala da interface e, quando a extensão está dentro do Owlbear, solicita ao SDK redimensionamento do popover. Fora do Owlbear, a escala muda, mas o navegador controla o tamanho externo da janela.
+- A configuração de tamanho é local ao dispositivo; os dados da ficha continuam na chave de armazenamento anterior.
+- Mantidas todas as melhorias da v0.1.16 relativas a NPCs, monstros, mestre, elementos e Mochila.
+- Status: **rascunho para testes**, não realizar push antes da aprovação.
+
+
+### Prévia v0.1.16 — Refinamento visual
+Ajuda das perícias apenas no dado; indicação de regra fora das fitas; Diário sempre aberto; cards de equipamento em colunas independentes (sem cards vizinhos esticados); escolha assistida de Perfil e Vocação/Ocupação em modal com descrição, habilidades e aprimoramentos. Mantém todos os dados, regras e a integração do mestre dos rascunhos anteriores.
+
+### Notas de regras — atributos e perícias (revisão 0.1.16)
+
+Os indicadores de ajuda `?` nos cabeçalhos ATRIBUTOS e PERÍCIAS agora concentram as regras de criação e progressão da mesa. Os textos explicativos duplicados foram removidos dos painéis de edição Vulcan. Nenhum cálculo ou regra foi alterado.

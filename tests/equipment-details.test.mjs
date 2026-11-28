@@ -22,9 +22,9 @@ test('descrições refletem efeitos específicos do PDF, não placeholders gené
  assert.match(VULCAN_ITEM_EFFECTS['Granada de Fragmentação'],/Pontaria/);
  assert.doesNotMatch(VULCAN_ITEM_EFFECTS['Cicatrizante'],/Estimulante/);
 });
-test('painéis ocultos até clicar para editar, e grids com largura limitada',()=>{
+test('diário sempre visível, edição mecânica contextual e grids com largura limitada',()=>{
  assert.match(app,/let editingSheet=false/);
  assert.match(app,/toggle-edit/);
- assert.match(app,/\$\{editingSheet&&sheetSide==='front'\?`<section id="sheet-edit-panels"/);
+ assert.match(app,/\$\{sheetSide==='front'\?`<section id="sheet-edit-panels"/);
  assert.match(css,/\.tab-body \.columns\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 });

@@ -1,0 +1,28 @@
+FICHA OP II — v0.1.16 / REFINO DA INTERFACE — RASCUNHO PARA TESTE
+
+ALTERAÇÕES
+1. Retirados os pontos de interrogação repetidos ao lado das perícias. Passe o mouse ou foque o dado de uma perícia para ver a regra. Nos cabeçalhos, os ícones de ajuda aparecem fora das fitas coloridas.
+2. Diário de personagem (História, Condições, Anotações e Marcos) sempre visível na frente da ficha, mesmo fora do modo Editar ficha. Conteúdo editável e salvo normalmente.
+3. Cards de equipamento em colunas independentes: expandir um não estica os vizinhos. Posição de rolagem preservada durante expansão/edição.
+4. Perfil e Vocação/Ocupação são escolhidos por janela com informações (nome, descrição, habilidade, aprimoramento) e botão Escolher ao lado de cada nome. Mantidos requisitos existentes e dados salvos.
+
+TESTES
+188 testes Node aprovados (npm.cmd test), build estático aprovado (npm.cmd run build).
+Browser testado com Chromium: seleção de Perfil/Vocação, diário sempre visível, cards com alturas independentes e nenhum erro de JavaScript.
+
+PARA TESTAR NO WINDOWS
+- Exporte suas fichas em JSON antes de substituir qualquer arquivo.
+- Extraia o ZIP na pasta Fichas-OP-II mantendo a pasta .git.
+- Rode npm.cmd test e npm.cmd run dev.
+- Confira principalmente a seleção de vocação, o diário fora de edição e a expansão de itens grandes.
+- NÃO faça push no GitHub até aprovar esta revisão.
+
+MANIFESTO
+A descrição permanece exatamente: Fichas editáveis para Ordem II. Projeto não oficial.
+A chave de armazenamento continua ficha-op2-comunidade/v1.
+
+AJUSTE DE NOTAS DE REGRAS — ATRIBUTOS E PERÍCIAS
+- O indicador ? ao lado de ATRIBUTOS agora apresenta: "Cada atributo começa em d6, com mais 2 pontos para distribuir; pode reduzir um d6 a d4 para ganhar 1 ponto; aumentos nos níveis 4, 7 e 10." O texto explicativo repetido foi removido do painel de edição Vulcan.
+- O indicador ? ao lado de PERÍCIAS agora apresenta: "No nível 1, você recebe 4 + o valor máximo do dado de Mente pontos de treinamento; nos níveis 3, 6 e 9, recebe +6 pontos de treinamento/habilidade. Perícias começam em d4 e o limite inicial é d8. Ao testar uma perícia, a extensão soma o resultado de dois dados: perícia + atributo." O texto explicativo repetido foi removido do painel de edição Vulcan.
+- Regras e cálculos não foram alterados; as informações foram apenas movidas para as notas de ajuda.
+- Testes: 191 aprovados; build estático concluído.

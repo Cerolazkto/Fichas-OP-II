@@ -5,7 +5,7 @@ import {dirname,join} from 'node:path';
 const base=dirname(fileURLToPath(import.meta.url));
 const host=process.env.HOST||'127.0.0.1';
 const port=Number(process.env.PORT||5173);
-const allowed={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/core.js':'core.js','/folders.js':'folders.js','/vulcan.js':'vulcan.js','/weapons.js':'weapons.js','/equipment.js':'equipment.js','/style.css':'style.css','/manifest.json':'manifest.json','/icon.svg':'icon.svg'};
+const allowed={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/core.js':'core.js','/folders.js':'folders.js','/vulcan.js':'vulcan.js','/weapons.js':'weapons.js','/equipment.js':'equipment.js','/gm-data.js':'gm-data.js','/gm-bridge.js':'gm-bridge.js','/gm-view.js':'gm-view.js','/gm-inventory.js':'gm-inventory.js','/style.css':'style.css','/manifest.json':'manifest.json','/icon.svg':'icon.svg'};
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml'};
 http.createServer(async(req,res)=>{
   const pathname=new URL(req.url||'/',`http://${req.headers.host||'localhost'}`).pathname;

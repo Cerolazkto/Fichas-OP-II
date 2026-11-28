@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {FEAR_ELEMENTS,createGmSheet,normalizeGmSheet,normalizeGmCollection,normalizeNpcItems} from '../gm-data.js';
+import {renderGmEditor,renderGmReadOnlySheet,renderGmScreen} from '../gm-view.js';
+import {createNpcInventoryUI,renderNpcInventory,addNpcCatalogItem,addNpcCustomItem,addNpcWeapon,addNpcAmmo,npcRocketAction} from '../gm-inventory.js';
+import {getVulcanItem,EQUIPMENT_CATALOG} from '../vulcan.js';
+import {applyProtectionMod,setProtectionEquipped,spendArmorPoint,addConsumablePot,changeEquipmentUses,prepareArrow} from '../equipment.js';
+const app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
+const css=fs.readFileSync(new URL('../style.css',import.meta.url),'utf8');
+test('v0.1.16: Outra categoria excluída; backups com Outro migram para um elemento válido',()=>{
+ assert.deepEqual(FEAR_ELEMENTS,['Sangue','Morte','Conhecimento','Energia','Medo']);
+ const old=createGmSheet('monster');old.element='Outro';old.elements=['Outro','Medo'];
+ const n=normalizeGmSheet(old);assert.equal(n.element,'Sangue');assert.deepEqual(n.elements,['Sangue','Medo']);
+ assert.ok(!renderGmEditor(n).includes('value="Outro"'));
+ for(const el of FEAR_ELEMENTS)assert.ok(renderGmEditor(n).includes(`data-gm-element="${el}"`));
+});
+test('v0.1.16: NPC dispõe do catálogo dos personagens e de seus criadores dentro da ficha',()=>{
+ const s=createGmSheet('npc');const ui=createNpcInventoryUI();
+ const html=renderGmEditor(s,{inventoryState:ui,expandedNpcItems:new Set()});
+ for(const marker of ['Inventário do NPC','Catálogo de equipamentos','Criador de armas','Criador de munições e reservas','data-action="gm-inv-add-catalog"','data-action="gm-inv-add-custom"'])assert.ok(html.includes(marker),marker);
+ assert.ok(!html.includes('data-action="gm-add-entry" data-entry-type="items"'));
+ assert.equal(s.profile,undefined);assert.deepEqual(s.attributes,{fisico:6,mente:6,emocao:6});
+ assert.ok(html.includes('NPCs não possuem saldo de PC'));
+ assert.ok(!renderGmEditor(createGmSheet('monster')).includes('Inventário do NPC'));
+});
+test('v0.1.16: catálogo de NPC usa mesma categoria, custo, carga e contador dos personagens',()=>{
+ const items=[];
+ const resource=getVulcanItem('mesa_pote_veneno');assert.ok(resource);
+ const r=addNpcCatalogItem(items,resource.id);assert.ok(r.ok);
+ assert.equal(items[0].sourceId,resource.id);assert.equal(items[0].cost,resource.cost);
+ assert.equal(items[0].load,resource.load);assert.deepEqual(items[0].consumable,{remaining:4,total:4});
+ changeEquipmentUses(items[0],-2);assert.equal(items[0].consumable.remaining,2);
+ const saved=normalizeGmSheet({...createGmSheet('npc'),items:JSON.parse(JSON.stringify(items))});
+ assert.equal(saved.items[0].consumable.remaining,2);
+ const expanded=renderNpcInventory(saved.items,createNpcInventoryUI(),new Set([items[0].id]));
+ assert.ok(expanded.includes('Usos restantes'));assert.ok(expanded.includes('data-action="gm-inv-stock"'));
+ assert.ok(expanded.includes('Pote de Veneno'));
+});
+test('v0.1.16: proteções de NPC mantêm modificações, vestida, pontos de armadura no backup',()=>{
+ const items=[];
+ const result=addNpcCatalogItem(items,'mesa_colete_tatico',['reforcada','isolante'],'Frio');
+ assert.ok(result.ok);assert.equal(items[0].armorPoints.current,4);assert.equal(items[0].cost,8);
+ assert.ok(setProtectionEquipped(items,items[0].id,true).ok);
+ assert.ok(spendArmorPoint(items[0]).ok);
+ const restored=normalizeGmSheet({...createGmSheet('npc'),items});
+ assert.equal(restored.items[0].armorPoints.current,3);
+ assert.equal(restored.items[0].modifications.isolante,'Frio');
+ assert.equal(restored.items[0].equipped,true);
+ const html=renderGmEditor(restored,{inventoryState:createNpcInventoryUI(),expandedNpcItems:new Set([restored.items[0].id])});
+ assert.ok(html.includes('PONTOS DE ARMADURA'));
+ assert.ok(html.includes('data-action="gm-inv-armor-spend"'));
+ assert.ok(html.includes('data-action="gm-inv-equip"'));
+});
+test('v0.1.16: legado de NPC com itens simples migra sem perder nomes, notas ou quantidades',()=>{
+ const old=createGmSheet('npc');old.items=[{id:'old-id',name:'Corda',quantity:3,notes:'Usada na torre'}];
+ const next=normalizeGmSheet(old);assert.equal(next.items[0].id,'old-id');assert.equal(next.items[0].name,'Corda');assert.equal(next.items[0].quantity,3);assert.equal(next.items[0].notes,'Usada na torre');
+ assert.equal(next.items[0].category,'Livre');
+ assert.ok(renderGmReadOnlySheet(next).includes('×3'));
+ assert.ok(renderNpcInventory(next.items,createNpcInventoryUI(),new Set()).includes('Corda'));
+});
+test('v0.1.16: armas e munições de NPC recebem regras completas do criador',()=>{
+ const items=[];
+ const gun=addNpcWeapon(items,{name:'Lança-foguetes do NPC',family:'fogo',proficiency:'Tática',hands:2,ammoType:'Foguetes',mods:{}});
+ assert.ok(gun.ok);assert.equal(gun.item.cost,10);assert.equal(gun.item.weapon.ammoType,'Foguetes');
+ const ammo=addNpcAmmo(items,{type:'Foguetes',modification:'comum'});assert.ok(ammo.ok);assert.equal(ammo.item.cost,3);assert.equal(ammo.item.ammo.remaining,1);
+ assert.equal(addNpcAmmo(items,{type:'Foguetes',modification:'comum'}).item.ammo.total,2);
+ assert.ok(npcRocketAction(items,gun.item.id,'reload').ok);assert.equal(ammo.item.ammo.remaining,1);
+ assert.ok(npcRocketAction(items,gun.item.id,'fire').ok);assert.equal(gun.item.weapon.rocketLoaded,false);
+ const restored=normalizeGmSheet({...createGmSheet('npc'),items});
+ assert.equal(restored.items[0].weapon.ammoType,'Foguetes');assert.equal(restored.items[1].ammo.remaining,1);
+ assert.ok(renderNpcInventory(restored.items,createNpcInventoryUI(),new Set([items[0].id])).includes('Dano RA+4d12'));
+});
+test('v0.1.16: flechas especiais e item personalizado usam mesma reserva e preservam notas',()=>{
+ const items=[];const arrow=addNpcAmmo(items,{type:'Flechas',modification:'comum'});assert.ok(arrow.ok);
+ addNpcCatalogItem(items,'mesa_pote_veneno');
+ const crafted=prepareArrow(items,'Único','venenosa','id');assert.ok(crafted.ok);
+ assert.ok(items.find(x=>x.ammo?.modification==='venenosa'));
+ const custom=addNpcCustomItem(items);custom.notes='Fotografia e um pingente';
+ const restored=normalizeGmSheet({...createGmSheet('npc'),items});assert.ok(restored.items.some(x=>x.notes==='Fotografia e um pingente'));
+ assert.equal(restored.items.find(x=>x.ammo?.modification==='venenosa').ammo.remaining,1);
+});
+test('v0.1.16: edição de NPC é isolada do inventário de agentes; dados de jogador seguem consulta somente leitura',()=>{
+ for(const pattern of ['gmInventoryCurrent','gmInventoryEditField','gmInventoryAction','saveGM()','data-gm-item-id'])assert.ok(app.includes(pattern),pattern);
+ const npc=createGmSheet('npc');addNpcCustomItem(npc.items);
+ const editor=renderGmScreen({mode:'editor',sheets:[npc],remote:[],sharedIndex:[],editId:npc.id,isMaster:true,inventoryState:createNpcInventoryUI(),expandedNpcItems:new Set()});
+ assert.ok(editor.includes('gm-inventory-panel'));
+ assert.ok(!editor.includes('data-kind="gear"'));
+ assert.ok(css.includes('.gm-inventory-card'));
+ const build=fs.readFileSync(new URL('../scripts/build.mjs',import.meta.url),'utf8');assert.ok(build.includes("'gm-inventory.js'"));const server=fs.readFileSync(new URL('../server.mjs',import.meta.url),'utf8');assert.ok(server.includes("'/gm-inventory.js':'gm-inventory.js'"));
+ const playerHTML=renderGmScreen({mode:'token',isMaster:false,sheets:[],remote:[],characters:[],tokenLink:{kind:'npc',id:npc.id},tokenId:'abc',playerId:'j',standalone:false});
+ assert.ok(playerHTML.includes('reservada ao mestre'));
+ assert.ok(!playerHTML.includes('gm-inv-add-catalog'));
+});

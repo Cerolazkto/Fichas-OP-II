@@ -1,0 +1,141 @@
+// Ponte experimental do Owlbear Rodeo. Fichas dos jogadores são transmitidas
+// cifradas com AES-GCM; a chave AES é protegida pela chave pública efêmera do GM.
+// Nenhuma ficha completa é escrita em metadados públicos ou nos tokens.
+import {exportVisibleCharacter,tokenLink} from './gm-data.js';
+export const GM_NAMESPACE='br.com.fichaop2.comunidade/v0116';
+export const TOKEN_META=`${GM_NAMESPACE}/token`;
+export const INDEX_META=`${GM_NAMESPACE}/indice`;
+const CHANNEL=`${GM_NAMESPACE}/transmissao`;
+const MAX_PART=6000,MAX_PARTS=100;
+const encoder=new TextEncoder(),decoder=new TextDecoder();
+const b64=bytes=>{let text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.slice(i,i+8192));return btoa(text);};
+const from64=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+// O jogador autoriza o envio de uma MINIATURA da foto junto ao snapshot cifrado.
+// O retrato original pode ter centenas de KB; jamais transferi-lo inteiro.
+const SHARE_IMAGE_LIMIT=90000;
+const shareDataUrl=value=>typeof value==='string'&&value.length<320000&&/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(value);
+export async function createSharedPortrait(identity){
+ const portrait=identity?.portrait||'',avatar=identity?.avatar||'';
+ for(const source of [portrait,avatar]){
+  if(!shareDataUrl(source)&&!(typeof source==='string'&&source.length<2048&&/^https:\/\//i.test(source)))continue;
+  // Em navegadores reduzimos a foto a 176 x 216 no máximo, com qualidade limitada.
+  if(typeof Image!=='undefined'&&typeof document!=='undefined'){
+   try{
+    const photo=await new Promise((resolve,reject)=>{
+     const img=new Image();img.crossOrigin='anonymous';
+     const timeout=setTimeout(()=>{img.src='';reject(Error('Retrato não carregado.'));},3500);
+     img.onload=()=>{clearTimeout(timeout);resolve(img);};
+     img.onerror=()=>{clearTimeout(timeout);reject(Error('Retrato indisponível.'));};
+     img.src=source;
+    });
+    const w=photo.naturalWidth||photo.width,h=photo.naturalHeight||photo.height;
+    if(!w||!h)continue;
+    const scale=Math.min(176/w,216/h,1),canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+    canvas.getContext('2d').drawImage(photo,0,0,canvas.width,canvas.height);
+    const thumb=canvas.toDataURL('image/webp',.72);
+    if(shareDataUrl(thumb)&&thumb.length<=SHARE_IMAGE_LIMIT)return thumb;
+   }catch{ /* O link externo pode bloquear CORS; tentamos a miniatura do jogador. */ }
+  }else if(shareDataUrl(source)&&source.length<=SHARE_IMAGE_LIMIT){
+   // Testes sem DOM / fallback para plataformas sem canvas.
+   return source;
+  }
+ }
+ return '';
+}
+export function packetParts(cipher,id,iv,wrapped){const count=Math.ceil(cipher.length/MAX_PART);if(count<1||count>MAX_PARTS)throw Error('Ficha excede o limite de transmissão (aprox. 450 KB).');return Array.from({length:count},(_,i)=>({t:'part',id,i,n:count,data:cipher.slice(i*MAX_PART,(i+1)*MAX_PART),iv:i===0?iv:'',key:i===0?wrapped:''}));}
+export function createRoomBridge(){
+ const state={role:'STANDALONE',ready:false,playerId:'',error:'',sharedCharacterId:'',snapshots:new Map(),people:[],obr:null,callback:()=>{},publisher:()=>null};
+ let gmPrivate=null,gmKey=null,foreignGM=null,fragments=new Map();
+ const changed=()=>state.callback();
+ const participants=async()=>state.obr?.party.getPlayers()||[];
+ async function validatedPlayer(connectionId,role){const all=await participants();return all.find(p=>p.connectionId===connectionId&&(!role||p.role===role));}
+ async function hello(){if(state.role!=='GM'||!state.obr||!gmKey)return;const key=await crypto.subtle.exportKey('jwk',gmKey);await state.obr.broadcast.sendMessage(CHANNEL,{t:'hello',key});}
+ async function publish(){
+  if(!state.obr||state.role!=='PLAYER'||!state.sharedCharacterId||!foreignGM)return;
+  const c=state.publisher(state.sharedCharacterId),copy=exportVisibleCharacter(c);if(!copy)return;
+  copy.identity.portrait=await createSharedPortrait(c.identity); // Só miniatura; envio cifrado para o mestre.
+  const aes=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+  const iv=crypto.getRandomValues(new Uint8Array(12));const encoded=encoder.encode(JSON.stringify(copy));
+  const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},aes,encoded);
+  const raw=await crypto.subtle.exportKey('raw',aes);
+  const wrapped=await crypto.subtle.encrypt({name:'RSA-OAEP'},foreignGM,raw);
+  const id=crypto.randomUUID();
+  for(const p of packetParts(b64(new Uint8Array(encrypted)),id,b64(iv),b64(new Uint8Array(wrapped))))await state.obr.broadcast.sendMessage(CHANNEL,p);
+ }
+ async function consume(event,packet){
+  const sender=await validatedPlayer(event.connectionId,'PLAYER');if(!sender)return;
+  if(typeof packet.id!=='string'||packet.id.length>70||!Number.isInteger(packet.n)||packet.n<1||packet.n>MAX_PARTS||!Number.isInteger(packet.i)||packet.i<0||packet.i>=packet.n||typeof packet.data!=='string'||packet.data.length>MAX_PART)return;
+  const key=`${event.connectionId}:${packet.id}`;let entry=fragments.get(key);
+  if(!entry){entry={n:packet.n,parts:Array(packet.n),iv:'',wrapped:'',received:0};fragments.set(key,entry);if(fragments.size>60)fragments=new Map([[key,entry]]);}
+  if(entry.n!==packet.n)return;
+  if(!entry.parts[packet.i]){entry.received++;entry.parts[packet.i]=packet.data;}
+  if(packet.i===0){entry.iv=packet.iv;entry.wrapped=packet.key;}
+  if(entry.received!==entry.n||!entry.iv||!entry.wrapped)return;
+  fragments.delete(key);
+  try{
+   const raw=await crypto.subtle.decrypt({name:'RSA-OAEP'},gmPrivate,from64(entry.wrapped));
+   const aes=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+   const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:from64(entry.iv)},aes,from64(entry.parts.join('')));
+   const character=JSON.parse(decoder.decode(data));
+   if(!character?.identity||typeof character.id!=='string'||character.id.length>120)return;
+   // Nunca adiciona a coleção local: cópia de consulta, sem interface de edição.
+   state.snapshots.set(`${sender.id}:${character.id}`,{ownerId:sender.id,ownerName:sender.name||'Jogador',character});changed();
+  }catch(err){console.warn('Não foi possível decifrar a ficha compartilhada',err);}
+ }
+ async function onMessage(event){const p=event.data||{};
+  if(p.t==='hello'&&state.role==='PLAYER'){
+   const sender=await validatedPlayer(event.connectionId,'GM');if(!sender)return;
+   try{foreignGM=await crypto.subtle.importKey('jwk',p.key,{name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']);await publish();}catch(err){console.warn('Chave de mestre inválida',err);}return;
+  }
+  if(p.t==='please-hello'&&state.role==='GM'&&await validatedPlayer(event.connectionId,'PLAYER')){await hello();return;}
+  if(p.t==='part'&&state.role==='GM'&&gmPrivate)await consume(event,p);
+  if(p.t==='withdraw'&&state.role==='GM'){
+   const sender=await validatedPlayer(event.connectionId,'PLAYER');if(sender){for(const key of [...state.snapshots.keys()])if(key.startsWith(`${sender.id}:`))state.snapshots.delete(key);changed();}
+  }
+ }
+ async function refreshRoster(){if(!state.obr)return;state.people=await participants();const live=new Set(state.people.map(p=>p.id));for(const key of [...state.snapshots.keys()])if(!live.has(key.split(':')[0]))state.snapshots.delete(key);changed();}
+ async function setSharing(id){
+  state.sharedCharacterId=id||'';
+  if(state.role!=='PLAYER'||!state.obr){changed();return;}
+  const c=state.publisher(id);const index=c?[{id:c.id,name:String(c.identity.name||'Agente').slice(0,90)}]:[];
+  await state.obr.player.setMetadata({[INDEX_META]:index});
+  await state.obr.broadcast.sendMessage(CHANNEL,{t:'withdraw'});
+  if(id){if(foreignGM)await publish();else await state.obr.broadcast.sendMessage(CHANNEL,{t:'please-hello'});}
+  changed();
+ }
+ function findSharedIndex(){const indexed=[];for(const p of state.people){const entries=p.metadata?.[INDEX_META];if(p.role==='PLAYER'&&Array.isArray(entries))for(const c of entries.slice(0,30))if(c&&typeof c.id==='string'&&typeof c.name==='string')indexed.push({ownerId:p.id,ownerName:p.name||'Jogador',id:c.id,name:c.name});}return indexed;}
+ async function openTokenModal(tokenId,mode){
+  if(!state.obr)return;const url=new URL('./index.html',window.location.href);url.searchParams.set(mode==='link'?'op2Link':'op2Token',tokenId);
+  await state.obr.modal.open({id:`${GM_NAMESPACE}/${mode}`,url:url.href,width:850,height:710});
+ }
+ async function getTokenLink(tokenId){if(!state.obr)return null;const items=await state.obr.scene.items.getItems([tokenId]);return items[0]?.metadata?.[TOKEN_META]||null;}
+ async function linkToken(tokenId,kind,id,ownerId=''){
+  if(state.role!=='GM'||!state.obr)return false;const link=tokenLink(kind,id,ownerId);if(!link)return false;
+  const items=await state.obr.scene.items.getItems([tokenId]);if(items.length!==1||items[0].layer!=='CHARACTER')return false;
+  await state.obr.scene.items.updateItems(items,draw=>{for(const it of draw)it.metadata[TOKEN_META]=link;});return true;
+ }
+ async function clearToken(tokenId){if(state.role!=='GM'||!state.obr)return false;const items=await state.obr.scene.items.getItems([tokenId]);if(!items.length)return false;await state.obr.scene.items.updateItems(items,draw=>{for(const it of draw)delete it.metadata[TOKEN_META];});return true;}
+ async function init({onChange,getCharacter}={}){
+  state.callback=onChange||(()=>{});state.publisher=getCharacter||(()=>null);
+  if(window.parent===window){changed();return state;}
+  try{
+   const mod=await import('https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm');const obr=mod.default;
+   if(!obr?.isAvailable){changed();return state;}
+   await new Promise(resolve=>obr.onReady(resolve));state.obr=obr;state.role=await obr.player.getRole();state.playerId=await obr.player.getId();state.ready=true;
+   obr.broadcast.onMessage(CHANNEL,event=>{onMessage(event).catch(console.warn);});
+   obr.party.onChange(()=>{refreshRoster().catch(console.warn);});
+   // O menu Acessar ficha é visível para um token selecionado; o modal faz a checagem de acesso.
+   await obr.contextMenu.create({id:`${GM_NAMESPACE}/abrir`,icons:[{icon:new URL('./icon.svg',location.href).href,label:'Acessar ficha',filter:{max:1,every:[{key:'layer',value:'CHARACTER'}]}}],onClick:context=>{openTokenModal(context.items[0].id,'view').catch(console.warn);}});
+   await obr.contextMenu.create({id:`${GM_NAMESPACE}/vincular`,icons:[{icon:new URL('./icon.svg',location.href).href,label:'Vincular ficha',filter:{max:1,roles:['GM'],every:[{key:'layer',value:'CHARACTER'}]}}],onClick:context=>{openTokenModal(context.items[0].id,'link').catch(console.warn);}});
+   await refreshRoster();
+   if(state.role==='GM'){
+    const keys=await crypto.subtle.generateKey({name:'RSA-OAEP',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['encrypt','decrypt']);gmPrivate=keys.privateKey;gmKey=keys.publicKey;
+    await hello();
+   }else if(!new URLSearchParams(location.search).has('op2Token')&&!new URLSearchParams(location.search).has('op2Link'))await obr.player.setMetadata({[INDEX_META]:[]});
+   changed();
+  }catch(err){state.error=String(err?.message||err);console.warn('Modo sala não disponível',err);changed();}
+  return state;
+ }
+ return {state,init,setSharing,publish,refreshRoster,findSharedIndex,linkToken,clearToken,getTokenLink,openTokenModal,requestShared:async()=>{if(state.role==='GM')await hello();},isGM:()=>state.role==='GM'};
+}

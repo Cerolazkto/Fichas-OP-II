@@ -1,3 +1,9 @@
+# ATENÇÃO: v0.1.16 é rascunho. NÃO PUBLICAR ANTES DE TESTAR EM UMA SALA OWLBEAR REAL.
+
+Consulte `LEIA_RASCUNHO_v0.1.16.txt` para os testes novos. As instruções históricas abaixo pertencem à publicação da v0.1.15.
+
+---
+
 # Publicar a Ficha OP II v0.1.15 no GitHub
 
 Repositório: https://github.com/Cerolazkto/Fichas-OP-II  

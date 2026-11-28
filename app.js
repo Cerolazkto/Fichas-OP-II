@@ -2,16 +2,73 @@ import {STORAGE_KEY,DICE,ATTR_DICE,OCCUPATIONS,PROFILES,LEVEL_ABILITIES,LEVEL_MI
   makeCharacter,normalizeCharacter,derive,makeExport,parseCollection,makeId,starsText,clampInt,skillLabel,rollSkillTest} from './core.js';
 import {WEAPON_PROFICIENCIES,WEAPON_AMMO_TYPES,WEAPON_AMMO_CALIBRES,weaponAmmoChoices,ROCKET_RULES,WEAPON_FAMILIES,WEAPON_DAMAGE_TYPES,WEAPON_MODS,canAddWeaponMod,configureWeapon,weaponStats,ammoPack} from './weapons.js';
 import {VULCAN_VOCATIONS,VULCAN_ITEMS,VULCAN_ITEM_CATEGORIES,EQUIPMENT_CATALOG,EQUIPMENT_CATEGORIES,VULCAN_PROFILE_ABILITIES,VULCAN_TALENTS,VULCAN_LEVEL_MILESTONES,getVulcanItem,getEquipmentUseRule,getVulcanVocation,vocationPrerequisite,VULCAN_ITEM_EFFECTS,impetoCapacity} from './vulcan.js';
-import {PROTECTION_MODS,protectionCardDetails,canAddProtectionMod,applyProtectionMod,planProtectionPurchase,spendArmorPoint,correctArmorPoint,setProtectionEquipped,isProtectionEquipped,activeProtectionSummary,addWeaponMod,weaponModDescription,createAmmoEntry,changeAmmo,changeCharges,addAmmoPack,addConsumablePot,prepareArrow,addCatalogEquipment,changeEquipmentUses} from './equipment.js';
+import {PROTECTION_MODS,protectionCardDetails,canAddProtectionMod,applyProtectionMod,planProtectionPurchase,spendArmorPoint,correctArmorPoint,setProtectionEquipped,isProtectionEquipped,activeProtectionSummary,addWeaponMod,weaponModDescription,isBackpack,backpackSpace,backpackCapacityBonus,setBackpackEquipped,upgradeBackpack,createAmmoEntry,changeAmmo,changeCharges,addAmmoPack,addConsumablePot,prepareArrow,addCatalogEquipment,changeEquipmentUses} from './equipment.js';
+import {GM_STORAGE_KEY,FEAR_ELEMENTS,createGmSheet,normalizeGmCollection,normalizeGmSheet,gmElementList} from './gm-data.js';
+import {createRoomBridge} from './gm-bridge.js';
+import {renderGmScreen} from './gm-view.js';
+import {createNpcInventoryUI,addNpcCatalogItem,addNpcCustomItem,addNpcWeapon,addNpcAmmo,npcRocketAction} from './gm-inventory.js';
 import {FOLDER_LIMIT,FOLDER_COLORS,normalizeFolderCollection,createFolder,canUseFolderName,moveFolder,canMoveFolder,deleteFolderKeepingContents,folderPath,folderChoices,importFolderCollection} from './folders.js';
 
 const root=document.getElementById('app');
+const opNote=document.createElement('div');
+opNote.className='op-hover-rule';opNote.setAttribute('role','tooltip');opNote.hidden=true;document.body.append(opNote);
+function revealRuleNote(el){
+ if(!el?.dataset?.note)return;
+ opNote.textContent=el.dataset.note;opNote.hidden=false;
+ const box=el.getBoundingClientRect(),width=Math.min(290,innerWidth-24);
+ opNote.style.width=`${width}px`;
+ opNote.style.left=`${Math.max(12,Math.min(innerWidth-width-12,box.right+12))}px`;
+ opNote.style.top=`${Math.max(12,Math.min(innerHeight-opNote.offsetHeight-12,box.top))}px`;
+}
+function hideRuleNote(){opNote.hidden=true;}
+root.addEventListener('pointerover',e=>{const el=e.target.closest('[data-note]');if(el)revealRuleNote(el);});
+root.addEventListener('pointerout',e=>{if(e.target.closest('[data-note]'))hideRuleNote();});
+root.addEventListener('focusin',e=>{const el=e.target.closest('[data-note]');if(el)revealRuleNote(el);});
+root.addEventListener('focusout',e=>{if(e.target.closest('[data-note]'))hideRuleNote();});
 const importFile=document.getElementById('import-file');
+const gmPortraitFile=document.getElementById('gm-portrait-file');
 let characters=[];
+let gmSheets=[];
+const gmBridge=createRoomBridge();
+let gmActive=false,gmPreview=false,gmMode='list',gmEditId='',gmRemoteId='';
+let npcInventoryUI=createNpcInventoryUI();
+const expandedNpcItems=new Set();
+let gmTokenId=new URLSearchParams(location.search).get('op2Token')||new URLSearchParams(location.search).get('op2Link')||'';
+let gmTokenLink=null;
+const gmTokenLinking=new URLSearchParams(location.search).has('op2Link');
+let shareTimer=null;
+function canGM(){return gmBridge.state.role==='GM'||(gmBridge.state.role==='STANDALONE'&&gmPreview&&!gmTokenId);}
+function saveGM(){try{localStorage.setItem(GM_STORAGE_KEY,JSON.stringify(gmSheets));return true;}catch(err){console.error(err);toast('Não foi possível salvar a ficha do mestre. Exporte um backup e verifique o espaço do navegador.',true);return false;}}
+function loadGM(){try{gmSheets=normalizeGmCollection(JSON.parse(localStorage.getItem(GM_STORAGE_KEY)||'[]'));}catch{gmSheets=[];}}
+function gmFileBackup(){if(!canGM())return;const backup=makeExport(characters,folders);backup.gmSheets=gmSheets;const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='fichas-op2-backup-com-mestre.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
+function showGM(){
+ const st=gmBridge.state,remote=[...st.snapshots.values()],index=gmBridge.findSharedIndex();
+ const role=canGM(),mode=gmTokenId?(gmTokenLinking?'link':'token'):gmMode;
+ root.innerHTML=renderGmScreen({mode,sheets:role?gmSheets:[],remote:role?remote:[],sharedIndex:role?index:[],editId:gmEditId,remoteId:gmRemoteId,standalone:st.role==='STANDALONE',isMaster:role,tokenLink:gmTokenLink,tokenId:gmTokenId,playerId:st.playerId,characters:characters.filter(c=>c.id===gmTokenLink?.id),role:st.role,inventoryState:npcInventoryUI,expandedNpcItems});
+}
+
 let folders=[]; // Pastas hierárquicas com id, parentId, cor e estado recolhido; salvas no JSON.
 let currentId='';
 let activeTab='resumo';
-let editingSheet=false; // Abas de edição ficam recolhidas no modo de consulta.
+let editingSheet=false; // Edição contextual na própria ficha, sem abas inferiores de mecânicas.
+let inlineEditor=''; // Detalhes, perícias, recursos, habilidades ou equipamentos: painel sobre a ficha.
+let choiceDialog=''; // Seletor visual de Perfil ou Vocação/Ocupação; sem alterar os dados até escolher.
+const UI_SIZE_KEY='ficha-op2-comunidade/v1/interface-size';
+const UI_SIZES=Object.freeze({compact:{label:'Compacta',width:760,height:650,zoom:.79},medium:{label:'Média',width:960,height:760,zoom:.89},large:{label:'Ampla',width:1150,height:820,zoom:1}});
+let uiSize=(()=>{try{const v=localStorage.getItem(UI_SIZE_KEY);return v in UI_SIZES?v:'large';}catch{return 'large';}})();
+function applyUiScale(){document.documentElement.style.setProperty('--op-ui-scale',String(UI_SIZES[uiSize].zoom));}
+async function setUiSize(next){
+ if(!(next in UI_SIZES))return;
+ uiSize=next;try{localStorage.setItem(UI_SIZE_KEY,next);}catch{}
+ applyUiScale();
+ const obr=gmBridge.state.obr;
+ if(obr?.action?.setWidth&&obr?.action?.setHeight){
+  try{await obr.action.setWidth(UI_SIZES[next].width);await obr.action.setHeight(UI_SIZES[next].height);}
+  catch(err){console.warn('Redimensionamento pelo Owlbear não foi aplicado:',err);toast('A escala foi alterada. O tamanho do popover depende do Owlbear.',true);}
+ }
+ render();
+}
+
 let sheetSide='front'; // Frente da ficha ou verso (Relações), alternados manualmente.
 let saveTimer=null;
 let lastRoll='';
@@ -20,6 +77,7 @@ let catalogCategory='Todos';
 let catalogSelected='';
 let catalogProtectionMods=[];
 let catalogIsolationType='Fogo';
+let catalogBackpackUpgrade=false;
 // Estado visual por sessão; nunca interfere no JSON do personagem.
 const expandedConsumables=new Set();
 const expandedWeaponCards=new Set();
@@ -49,6 +107,7 @@ let dragging=null; // Estado do arrastar e soltar, sem modificar dados antes de 
 function esc(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
 function current(){return characters.find(c=>c.id===currentId)||characters[0];}
 function tryLoad(){
+  loadGM();
   try{
     const data=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
     if(data&&Array.isArray(data.characters))characters=data.characters.slice(0,150).map(normalizeCharacter);
@@ -70,6 +129,7 @@ function save(){
 function queueSave(){
   const status=document.getElementById('save-status');if(status)status.textContent='Salvando…';
   clearTimeout(saveTimer);saveTimer=setTimeout(save,200);
+  if(gmBridge.state.sharedCharacterId===currentId){clearTimeout(shareTimer);shareTimer=setTimeout(()=>gmBridge.publish().catch(console.warn),1350);}
 }
 function toast(message,bad=false){
   const el=document.getElementById('notice');if(!el)return;
@@ -126,7 +186,7 @@ function renderSelectedAbilities(c){
  if(c.vulcanUpgrades.includes('perfil')&&c.profile!=='executor')enhancements.push({name:'Aprimoramento do perfil',description:VULCAN_PROFILE_ABILITIES.find(p=>p.id===c.profile)?.upgrade||''});
  for(const talent of selected)if(c.vulcanUpgrades.includes(talent.id))enhancements.push({name:`Aprimoramento · ${talent.name}`,description:talent.upgrade});
  const all=[...selected,...enhancements,...c.customAbilities.filter(a=>a.name?.trim())];
- return all.length?`<div class="op-quick-block"><h3>HABILIDADES ESCOLHIDAS</h3><div class="op-quick-list">${all.map(a=>`<article class="op-quick-item"><strong>${esc(a.name||'Habilidade')}</strong><p>${esc(a.description||'')}</p></article>`).join('')}</div></div>`:'';
+ return all.length?`<div class="op-quick-block"><h3>HABILIDADES ESCOLHIDAS ${sectionEditButton('abilities','habilidades escolhidas')}</h3><div class="op-quick-list">${all.map(a=>`<article class="op-quick-item"><strong>${esc(a.name||'Habilidade')}</strong>${sectionEditButton('abilities','habilidade')}<p>${esc(a.description||'')}</p></article>`).join('')}</div></div>`:'';
 }
 function renderSheetGear(c){
  const grouped=new Map();
@@ -134,11 +194,11 @@ function renderSheetGear(c){
   const name=String(g.name||'').trim();const n=Number(g.quantity)||0;
   if(!name||n<=0)continue;
   const key=name.toLocaleLowerCase('pt-BR');
-  if(!grouped.has(key))grouped.set(key,{name,quantity:0});
+  if(!grouped.has(key))grouped.set(key,{name,quantity:0,id:g.id});
   grouped.get(key).quantity+=n;
  }
  const items=[...grouped.values()];
- return `<div class="op-quick-block op-quick-gear"><h3>EQUIPAMENTOS <small>${items.length}</small></h3>${items.length?`<div class="op-quick-list">${items.map(g=>`<article class="op-quick-item op-quick-item-compact"><strong>${esc(g.name)}</strong><span>×${g.quantity}</span></article>`).join('')}</div>`:'<p class="op-quick-empty">Nenhum item adicionado.</p>'}${editingSheet?'<button class="op-link-button" data-tab="equipamento">Gerenciar equipamentos ↗</button>':''}</div>`;
+ return `<div class="op-quick-block op-quick-gear"><h3>EQUIPAMENTOS <small>${items.length}</small>${sectionEditButton('gear','equipamentos')}</h3>${items.length?`<div class="op-quick-list">${items.map(g=>`${editingSheet?`<button type="button" class="op-quick-item op-quick-item-compact op-gear-row-edit" data-action="inline-editor-open" data-section="gear" data-item-id="${esc(g.id)}" title="Editar ${esc(g.name)}"><strong>${esc(g.name)}</strong><span>×${g.quantity} ✎</span></button>`:`<article class="op-quick-item op-quick-item-compact"><strong>${esc(g.name)}</strong><span>×${g.quantity}</span></article>`}`).join('')}</div>`:'<p class="op-quick-empty">Nenhum item adicionado.</p>'}</div>`;
 }
 function drawAvatarCrop(){
  if(!avatarCrop)return;
@@ -158,6 +218,22 @@ function openAvatarCrop(){
  img.src=src;
 }
 
+function rulesNote(text){return `<span class="op-inline-rule" tabindex="0" role="note" aria-label="${esc(text)}" data-note="${esc(text)}">?</span>`;}
+function sectionEditButton(section,label){return editingSheet?`<button type="button" class="op-inline-edit" data-action="inline-editor-open" data-section="${section}" title="Editar ${esc(label)} sem sair da ficha" aria-label="Editar ${esc(label)}">✎</button>`:'';}
+function renderQuickResourceEditor(c,d){
+ return `<div class="stack"><section class="panel"><div class="panel-header"><div><span class="kicker">RECURSOS</span><h2>PV e PD</h2></div></div><div class="form-grid">${numfld('PV atuais','resources.pvCurrent',c.resources.pvCurrent)}${numfld('PV extras de progressão','resources.pvExtra',c.resources.pvExtra)}${numfld('PD atuais','resources.pdCurrent',c.resources.pdCurrent)}${numfld('PD extras de progressão','resources.pdExtra',c.resources.pdExtra)}</div>${progressLine('Pontos de recurso disponíveis',d.unassigned,d.pool)}<p class="hint">PV: Físico + Atletismo + pontos distribuídos. PD: Emoção + Disciplina + pontos distribuídos. 3 pontos por nível para dividir livremente entre PV e PD.</p><button class="btn tiny" type="button" data-action="reset-current">Preencher PV e PD</button></section></div>`;
+}
+function renderInlineEditor(c,d,occ,profile){
+ if(!editingSheet||!inlineEditor)return '';
+ const contents={details:()=>renderOverview(c,d,occ,profile),skills:()=>renderSkills(c,d),resources:()=>renderQuickResourceEditor(c,d),abilities:()=>renderAbilities(c,d,occ,profile),gear:()=>renderGear(c)};
+ if(!contents[inlineEditor])return '';
+ const titles={details:'Detalhes e regras',skills:'Perícias e treinamento',resources:'Vida e Determinação',abilities:'Poderes e habilidades',gear:'Equipamentos e inventário'};
+ return `<div class="op-inline-shade"><section role="dialog" aria-modal="true" aria-label="Editar ${titles[inlineEditor]}" data-inline-section="${inlineEditor}" class="op-inline-dialog"><header class="op-inline-dialog-head"><div><span class="kicker">EDIÇÃO NA FICHA</span><h2>${titles[inlineEditor]}</h2></div><button type="button" class="btn quiet" data-action="inline-editor-close" aria-label="Voltar à ficha">✓ Voltar à ficha</button></header><div class="op-inline-dialog-content">${contents[inlineEditor]()}</div></section></div>`;
+}
+function renderMilestoneJournal(c){
+ const steps=c.ruleset==='vulcan'?VULCAN_LEVEL_MILESTONES:LEVEL_MILESTONES;
+ return `<section class="panel"><div class="panel-header"><div><span class="kicker">PROGRESSÃO</span><h2>Marcos por nível</h2></div></div><div class="milestones">${Array.from({length:10},(_,i)=>i+1).map(level=>`<div class="milestone ${level<=c.level?'reached':''}"><strong>${level}</strong><span>${esc(steps[level]||'Início da jornada')}</span></div>`).join('')}</div></section>`;
+}
 function dieMark(sides, extra = '') {
  if(Number(sides)===8)return `<span class="op-die op-die-octa" role="img" aria-label="Dado de 8 faces" title="Dado de 8 faces"><svg viewBox="0 0 44 48" aria-hidden="true"><path d="M22 2 L42 24 L22 46 L2 24 Z" fill="var(--profile)" stroke="#15191c" stroke-width="1.6" stroke-linejoin="round"/></svg><span class="op-die-octa-value">${esc(sides)}${extra}</span></span>`;
  const shape = {4:'3',6:'4',10:'5',12:'6',20:'8'}[Number(sides)] || '4';
@@ -183,31 +259,31 @@ function renderDossier(c,d,occ,profile){
   <div class="op-edge op-edge-top" aria-hidden="true"></div>
   <header class="op-heading">
    <div class="op-heading-name"><span class="dossier-title-kicker">ARQUIVO DE AGENTES · EDIÇÃO DE FÃ</span><textarea class="case-sheet-name" aria-label="Nome do personagem" data-bind="identity.name" placeholder="NOME DO AGENTE" rows="2" maxlength="100">${esc(c.identity.name)}</textarea></div>
-   <div class="op-heading-meta"><div class="op-heading-select"><span>PERFIL</span><select aria-label="Perfil" data-bind="profile">${options(profileOptions,c.profile,'Escolher perfil')}</select></div><span class="op-heading-dot">•</span><div class="op-heading-select"><span>${c.ruleset==='vulcan'?'VOCAÇÃO':'OCUPAÇÃO'}</span><select aria-label="${c.ruleset==='vulcan'?'Vocação':'Ocupação'}" data-bind="occupation">${options(occOptions,c.occupation,c.ruleset==='vulcan'?'Escolher vocação':'Escolher ocupação')}</select></div><span class="op-heading-dot">•</span><label class="op-level">NÍVEL <input aria-label="Nível" type="number" data-bind="level" min="1" max="10" value="${c.level}"/></label></div>
+   <div class="op-heading-meta"><div class="op-heading-select"><span>PERFIL</span><button class="op-choice-current" type="button" data-action="choice-open" data-choice-kind="profile" aria-haspopup="dialog" title="Ver descrições e escolher perfil">${esc(profile?.name||'Escolher perfil')} <span aria-hidden="true">▾</span></button><select class="op-choice-backing" tabindex="-1" aria-hidden="true" data-bind="profile">${options(profileOptions,c.profile,'Escolher perfil')}</select></div><span class="op-heading-dot">•</span><div class="op-heading-select"><span>${c.ruleset==='vulcan'?'VOCAÇÃO':'OCUPAÇÃO'}</span><button class="op-choice-current" type="button" data-action="choice-open" data-choice-kind="occupation" aria-haspopup="dialog" title="Ver descrições, poderes e escolher ${c.ruleset==='vulcan'?'vocação':'ocupação'}">${esc(occ?.name||(c.ruleset==='vulcan'?'Escolher vocação':'Escolher ocupação'))} <span aria-hidden="true">▾</span></button><select class="op-choice-backing" tabindex="-1" aria-hidden="true" data-bind="occupation">${options(occOptions,c.occupation,c.ruleset==='vulcan'?'Escolher vocação':'Escolher ocupação')}</select></div><span class="op-heading-dot">•</span><label class="op-level">NÍVEL <input aria-label="Nível" type="number" data-bind="level" min="1" max="10" value="${c.level}"/></label></div>
   </header>
   <div class="op-character-grid">
    <div class="op-column-left">
-    <div class="op-ribbon">ATRIBUTOS</div>
-    <div class="op-attributes">${basics.map(([id,label])=>`<div class="op-attr-row"><span>${label}</span><select aria-label="Dado de ${label}" data-bind="attributes.${id}">${options(dice,c.attributes[id])}</select><button type="button" class="op-attr-die" data-roll-attr="${id}" title="Rolar d${c.attributes[id]}">${dieMark(c.attributes[id])}</button></div>`).join('')}</div>
-    <div class="op-ribbon op-ribbon-skills">PERÍCIAS <span class="op-ribbon-extra">${sampleSkills.length}</span></div>
+    <div class="op-ribbon-line"><div class="op-ribbon">ATRIBUTOS ${sectionEditButton('details','atributos e detalhes')}</div>${rulesNote(`Cada atributo começa em d6, com mais 2 pontos para distribuir; pode reduzir um d6 a d4 para ganhar 1 ponto; aumentos nos níveis 4, 7 e 10.`)}</div>
+    <div class="op-attributes">${basics.map(([id,label])=>`<div class="op-attr-row"><span>${label}</span><select aria-label="Dado de ${label}" data-bind="attributes.${id}">${options(dice,c.attributes[id])}</select><button type="button" class="op-attr-die" data-roll-attr="${id}" data-note="Dado de ${label}: d${c.attributes[id]}. Clique para rolar. Os dados dos atributos influenciam perícias e recursos." title="Rolar d${c.attributes[id]}">${dieMark(c.attributes[id])}</button></div>`).join('')}</div>
+    <div class="op-ribbon-line"><div class="op-ribbon op-ribbon-skills">PERÍCIAS <span class="op-ribbon-extra">${sampleSkills.length}</span>${sectionEditButton('skills','perícias')}</div>${rulesNote(`No nível 1, você recebe 4 + o valor máximo do dado de Mente pontos de treinamento; nos níveis 3, 6 e 9, recebe +6 pontos de treinamento/habilidade. Perícias começam em d4 e o limite inicial é d8. Ao testar uma perícia, a extensão soma o resultado de dois dados: perícia + atributo.`)}</div>
     <div class="op-mini-skills">
-    ${sampleSkills.map(sk=>`<div class="op-mini-skill"><span title="${esc(skillLabel(sk))}">${sk.id==='aptidao'?`<label class="op-aptidao-mini">APTIDÃO <input aria-label="Área de aptidão" placeholder="área" maxlength="60" data-kind="skill" data-item-id="${sk.id}" data-prop="specialty" value="${esc(sk.specialty||'')}"/></label>`:esc(sk.name)}</span><button data-roll-skill="${esc(sk.id)}" title="Rolar ${esc(skillLabel(sk))}: d${sk.die} + d${c.attributes[sk.attribute]}">${dieMark(sk.die)} <small>+ d${c.attributes[sk.attribute]}</small></button></div>`).join('')}
+    ${sampleSkills.map(sk=>`<div class="op-mini-skill"><span title="${esc(skillLabel(sk))}">${sk.id==='aptidao'?`<label class="op-aptidao-mini">APTIDÃO <input aria-label="Área de aptidão" placeholder="área" maxlength="60" data-kind="skill" data-item-id="${sk.id}" data-prop="specialty" value="${esc(sk.specialty||'')}"/></label>`:esc(sk.name)}</span><button data-roll-skill="${esc(sk.id)}" data-note="${esc(`${sk.name} (${sk.attribute==='fisico'?'Físico':sk.attribute==='mente'?'Mente':'Emoção'}): dado de treinamento d${sk.die} + dado do atributo d${c.attributes[sk.attribute]}. Clique para rolar.`)}" aria-label="Rolar ${esc(skillLabel(sk))}: d${sk.die} + d${c.attributes[sk.attribute]}">${dieMark(sk.die)} <small>+ d${c.attributes[sk.attribute]}</small></button>${editingSheet?`<select class="op-mini-skill-select" aria-label="Treinamento em ${esc(sk.name)}" title="Alterar dado de treinamento: ${esc(sk.name)}" data-kind="skill" data-item-id="${esc(sk.id)}" data-prop="die">${options(DICE.map(v=>({value:v,name:`d${v}`})),sk.die)}</select>`:''}</div>`).join('')}
     </div>
-    ${editingSheet?'<div class="op-skill-actions"><button data-tab="pericias" class="op-link-button">Treinamento ↗</button></div>':''}
+    
     <output id="op-last-roll" class="op-last-roll" aria-live="polite">${esc(lastRoll||'Role uma perícia para ver o total aqui.')}</output>
    </div>
    <div class="op-portrait-col"><div class="op-portrait-halo"></div><div class="op-portrait-stage">${art}</div><div class="op-portrait-toolbar"><button data-action="portrait-upload">${portrait?'TROCAR RETRATO':'ADICIONAR RETRATO'} ＋</button>${portrait?'<button data-action="avatar-edit">ENQUADRAR MINIATURA ◱</button>':''}</div><div class="op-profile-word">${esc(profile?.name||'SEM PERFIL')}</div></div>
    <div class="op-column-right">
     <div class="op-resources">
-     <div class="op-resource"><div class="op-resource-top"><span class="op-small-ribbon">PV</span><input type="number" aria-label="PV atual" data-bind="resources.pvCurrent" min="0" max="9999" value="${c.resources.pvCurrent}"/><strong>/ ${d.pvMax}</strong></div>${resourcePips(c.resources.pvCurrent,d.pvMax,'pv')}</div>
-     <div class="op-resource"><div class="op-resource-top"><span class="op-small-ribbon">PD</span><input type="number" aria-label="PD atual" data-bind="resources.pdCurrent" min="0" max="9999" value="${c.resources.pdCurrent}"/><strong>/ ${d.pdMax}</strong></div>${resourcePips(c.resources.pdCurrent,d.pdMax,'pd')}</div>
+     <div class="op-resource"><div class="op-resource-top"><span class="op-small-ribbon">PV ${sectionEditButton('resources','PV e PD')}</span>${rulesNote(`PV máximo: Físico + Atletismo + pontos distribuídos. Ao editar a ficha, use o lápis para distribuir os pontos. Os quadradinhos registram o PV atual.`)}<input type="number" aria-label="PV atual" data-bind="resources.pvCurrent" min="0" max="9999" value="${c.resources.pvCurrent}"/><strong>/ ${d.pvMax}</strong></div>${resourcePips(c.resources.pvCurrent,d.pvMax,'pv')}</div>
+     <div class="op-resource"><div class="op-resource-top"><span class="op-small-ribbon">PD</span>${rulesNote(`PD máximo: Emoção + Disciplina + pontos distribuídos. 3 pontos por nível são distribuídos entre PV e PD.`)}<input type="number" aria-label="PD atual" data-bind="resources.pdCurrent" min="0" max="9999" value="${c.resources.pdCurrent}"/><strong>/ ${d.pdMax}</strong></div>${resourcePips(c.resources.pdCurrent,d.pdMax,'pd')}</div>
     </div>
-    <div class="op-ability-box"><div class="op-ribbon op-ribbon-small">${esc(vocationName(occ,c)||(c.ruleset==='vulcan'?'VOCAÇÃO':'OCUPAÇÃO'))}</div><p>${esc(occ?.description||(c.ruleset==='vulcan'?'Escolha uma vocação para ver a habilidade correspondente.':'Escolha uma ocupação para ver a habilidade correspondente.'))}</p>${c.vulcanUpgrades.includes('vocacao')&&occ?.upgrade&&!occ.upgrade.includes('não informado')?`<p class="op-inline-upgrade">${vocationUpgradeLabel(occ).toUpperCase()} ATIVA: ${esc(occ.upgrade)}</p>`:''}</div>
-    <div class="op-ability-box"><div class="op-ribbon op-ribbon-small">${esc(profile?.ability||'HABILIDADE DE PERFIL')}</div><p>${esc(profile?.description||'Escolha um perfil para ver sua habilidade inicial.')}</p>${profile?.id==='executor'?`<div class="op-impeto-control" aria-label="Espaços preenchidos de Ímpeto">${Array.from({length:impetoCapacity(c)},(_,i)=>`<button type="button" class="${i<c.resources.impeto?'active':''}" data-pip="impeto" data-value="${i+1}" title="Ímpeto preenchido ${i+1}"></button>`).join('')}</div>`:''}</div>
+    <div class="op-ability-box"><div class="op-ribbon op-ribbon-small">${sectionEditButton('abilities','habilidades')}${esc(vocationName(occ,c)||(c.ruleset==='vulcan'?'VOCAÇÃO':'OCUPAÇÃO'))}</div><p>${esc(occ?.description||(c.ruleset==='vulcan'?'Escolha uma vocação para ver a habilidade correspondente.':'Escolha uma ocupação para ver a habilidade correspondente.'))}</p>${c.vulcanUpgrades.includes('vocacao')&&occ?.upgrade&&!occ.upgrade.includes('não informado')?`<p class="op-inline-upgrade">${vocationUpgradeLabel(occ).toUpperCase()} ATIVA: ${esc(occ.upgrade)}</p>`:''}</div>
+    <div class="op-ability-box"><div class="op-ribbon op-ribbon-small">${sectionEditButton('abilities','poderes')}${esc(profile?.ability||'HABILIDADE DE PERFIL')}</div><p>${esc(profile?.description||'Escolha um perfil para ver sua habilidade inicial.')}</p>${profile?.id==='executor'?`<div class="op-impeto-control" aria-label="Espaços preenchidos de Ímpeto">${Array.from({length:impetoCapacity(c)},(_,i)=>`<button type="button" class="${i<c.resources.impeto?'active':''}" data-pip="impeto" data-value="${i+1}" title="Ímpeto preenchido ${i+1}"></button>`).join('')}</div>`:''}</div>
     ${c.ruleset==='vulcan'&&profile?.id==='analista'?`<div class="op-impeto"><div class="op-ribbon op-ribbon-small">ANÁLISE</div><div class="op-impeto-control">${Array.from({length:c.vulcanUpgrades.includes('perfil')?6:4},(_,i)=>`<button type="button" class="${i<c.resources.analise?'active':''}" data-pip="analise" data-value="${i+1}" title="Análise ${i+1}"></button>`).join('')}</div></div>`:''}
  ${renderSelectedAbilities(c)}
  ${renderSheetGear(c)}
- <div class="op-right-actions">${editingSheet?'<button data-tab="habilidades" class="op-link-button">Habilidades ↗</button>':''}<button data-action="reset-current" class="op-link-button">Restaurar PV/PD</button></div>
+ <div class="op-right-actions"><button data-action="reset-current" class="op-link-button">Restaurar PV/PD</button></div>
    </div>
   </div>
   <div class="op-sheet-footer"><span>PERSONAGEM NÃO OFICIAL</span><span>VALORES EDITÁVEIS · REGRAS E HOMEBREWS</span><span>${esc(c.id.slice(0,6).toUpperCase())}</span></div>
@@ -229,23 +305,40 @@ function renderRelationsBack(c){
   <div class="op-sheet-footer"><span>ARQUIVO DE RELAÇÕES</span><span>VERSO DA FICHA · REGISTRO LOCAL</span><span>${esc(c.id.slice(0,6).toUpperCase())}</span></div>
  </section>`;
 }
+function renderChoiceDialog(c){
+ if(!choiceDialog)return '';
+ const profileChoice=choiceDialog==='profile';
+ const options=profileChoice?(c.ruleset==='vulcan'?VULCAN_PROFILE_ABILITIES:PROFILES):(c.ruleset==='vulcan'?VULCAN_VOCATIONS:OCCUPATIONS);
+ const heading=profileChoice?'Escolher Perfil':c.ruleset==='vulcan'?'Escolher Vocação':'Escolher Ocupação';
+ const selected=profileChoice?c.profile:c.occupation;
+ const skillNames=new Map(c.skills.map(skill=>[skill.id,skill.name]));
+ return `<div class="op-choice-shade" role="presentation"><section class="op-choice-dialog" role="dialog" aria-modal="true" aria-labelledby="op-choice-heading" aria-describedby="op-choice-intro"><header class="op-choice-header"><div><span class="kicker">CRIAÇÃO DO PERSONAGEM</span><h2 id="op-choice-heading">${heading}</h2><p id="op-choice-intro">Leia a descrição e a habilidade antes de escolher. As regras e os pré-requisitos permanecem os mesmos.</p></div><button type="button" class="btn quiet" data-action="choice-close" aria-label="Fechar seleção">✕ Fechar</button></header><div class="op-choice-list">${options.map(option=>{
+  const active=selected===option.id;
+  const requirement=option.skill?(option.skill==='escolha'?'Escolha uma perícia':skillNames.get(option.skill)||option.skill):'';
+  const upgrade=option.upgrade&&!/não informado/i.test(option.upgrade)?option.upgrade:'';
+  return `<article class="op-choice-card ${active?'is-selected':''}"><div class="op-choice-card-header"><div><h3>${esc(option.name)}</h3>${requirement?`<span class="op-choice-requirement">Pré-requisito: ${esc(requirement)}${option.specialty?` (${esc(option.specialty)})`:''}</span>`:''}</div><button type="button" class="btn ${active?'quiet':'primary'}" data-action="choice-select" data-choice-kind="${choiceDialog}" data-choice-id="${esc(option.id)}" ${active?'disabled':''}>${active?'✓ Escolhido':'Escolher'}</button></div><div class="op-choice-card-detail">${option.ability?`<strong>Habilidade · ${esc(option.ability)}</strong>`:''}<p>${esc(option.description||'Descrição ainda não definida.')}</p>${upgrade?`<div class="op-choice-upgrade"><strong>${profileChoice?'Aprimoramento':'Evolução / Aprimoramento'}</strong><p>${esc(upgrade)}</p></div>`:''}</div></article>`;
+ }).join('')}</div></section></div>`;
+}
 function render(){
+ hideRuleNote();
+ if(gmActive||gmTokenId){showGM();return;}
+ const previousEditor=root.querySelector('.op-inline-dialog[data-inline-section]');
+ const editorScroll=previousEditor?.dataset.inlineSection===inlineEditor?previousEditor.querySelector('.op-inline-dialog-content')?.scrollTop||0:0;
  const c=current();const d=derive(c);const occ=(c.ruleset==='vulcan'?VULCAN_VOCATIONS:OCCUPATIONS).find(o=>o.id===c.occupation);const profile=(c.ruleset==='vulcan'?VULCAN_PROFILE_ABILITIES:PROFILES).find(p=>p.id===c.profile);
- root.innerHTML=`<div class="app-shell theme-${esc(c.profile||'neutral')}">
+ root.innerHTML=`<div class="app-shell theme-${esc(c.profile||'neutral')}" data-ui-size="${uiSize}">
  <header class="topbar"><div class="brand"><div><strong>ARQUIVO DE AGENTES</strong><small>Ficha OP II · não oficial</small></div></div>
- <div class="top-actions"><span id="save-status" class="save-status">Salvo neste navegador</span><button class="btn quiet" data-action="export-all" title="Baixar backup de todas as fichas">Exportar JSON</button><button class="btn quiet" data-action="import">Importar JSON</button></div></header>
+ <div class="top-actions"><label class="op-size-control" title="Alterar o tamanho da janela e a escala da interface"><span>Janela</span><select aria-label="Tamanho da janela" data-ui-size>${Object.entries(UI_SIZES).map(([key,config])=>`<option value="${key}" ${key===uiSize?'selected':''}>${config.label}</option>`).join('')}</select></label>${gmBridge.state.role==='GM'?'<button class="btn primary" data-action="gm-open">Painel do Mestre</button>':gmBridge.state.role==='STANDALONE'?'<button class="btn quiet" data-action="gm-preview">Prévia Mestre</button>':''}${gmBridge.state.role==='PLAYER'?`<button class="btn ${gmBridge.state.sharedCharacterId===c.id?'primary':'quiet'}" data-action="gm-share">${gmBridge.state.sharedCharacterId===c.id?'✓ Compartilhando com mestre':'Compartilhar com mestre'}</button>`:''}<span id="save-status" class="save-status">Salvo neste navegador</span><button class="btn quiet" data-action="export-all" title="Baixar backup de todas as fichas">Exportar JSON</button><button class="btn quiet" data-action="import">Importar JSON</button></div></header>
  <div class="workspace"><aside class="sidebar"><div class="sidebar-title"><span>PERSONAGENS <span class="counter">${characters.length}</span></span><div class="side-create-controls"><button class="btn tiny" data-action="add-folder" title="Criar pasta">+ Pasta</button><button class="btn square" data-action="new" title="Criar ficha">+</button></div></div>
  <div class="character-list">${renderCharacterList(c)}</div>
  <div class="side-bottom"><span class="offline-dot"></span><strong>Modo local</strong><p>As fichas ficam neste navegador. Use o backup JSON para levá-las a outro dispositivo.</p><button class="btn side-backup" data-action="export-current">Exportar esta ficha</button></div></aside>
  <main class="main"><div class="dossier-actions"><span class="kicker">FICHA PERSONALIZÁVEL</span><div class="head-actions"><button type="button" class="btn quiet sheet-flip-button" data-action="flip-sheet" aria-label="${sheetSide==='front'?'Virar ficha para Relações':'Voltar para frente da ficha'}">${sheetSide==='front'?'↻ Relações (verso)':'↶ Voltar à ficha'}</button><label class="move-folder-field">Pasta <select aria-label="Mover personagem para pasta" data-move-folder><option value="">Sem pasta</option>${folderChoices(folders).map(f=>`<option value="${esc(f.id)}" ${c.folder===f.id?'selected':''}>${esc(f.label)}</option>`).join('')}</select></label>${sheetSide==='front'?`<button class="btn primary sheet-edit-toggle" type="button" data-action="toggle-edit" aria-expanded="${editingSheet?'true':'false'}" aria-controls="sheet-edit-panels">${editingSheet?'✓ Concluir edição':'✎ Editar ficha'}</button>`:''}<button class="btn quiet" data-action="duplicate">Duplicar</button><button class="btn quiet danger-text" data-action="delete">Excluir</button></div></div>
  ${sheetSide==='front'?renderDossier(c,d,occ,profile):renderRelationsBack(c)}
- ${editingSheet&&sheetSide==='front'?`<section id="sheet-edit-panels" class="sheet-edit-panels" aria-label="Edição da ficha">
- <nav class="tabs" aria-label="Seções de edição">${tabButton('resumo','Detalhes','◉')}${tabButton('pericias','Perícias','✦')}${tabButton('habilidades','Habilidades','◇')}${tabButton('equipamento','Equipamento',backpackIcon)}${tabButton('anotacoes','Anotações','≡')}</nav>
- <div class="tab-body">${activeTab==='resumo'?renderOverview(c,d,occ,profile):activeTab==='pericias'?renderSkills(c,d):activeTab==='habilidades'?renderAbilities(c,d,occ,profile):activeTab==='equipamento'?renderGear(c):renderNotes(c)}</div>
- </section>`:''}
+ ${sheetSide==='front'?`<section id="sheet-edit-panels" class="sheet-edit-panels op-journal" aria-label="Diário e progressão do personagem"><div class="op-journal-heading"><span class="kicker">DIÁRIO DO PERSONAGEM</span><h2>História, anotações e marcos</h2><p>Esta área está sempre disponível, mesmo fora do modo de edição. Para alterar atributos, recursos, perícias, poderes e itens, use os lápis na ficha acima ao ativar a edição.</p></div><div class="op-journal-grid">${renderNotes(c)}${renderMilestoneJournal(c)}</div></section>`:''}
+ ${sheetSide==='front'?renderInlineEditor(c,d,occ,profile):''}
  <footer class="legal">Este é um conteúdo não oficial, publicado sob a Licença da Comunidade de Ordem Paranormal. Contém material gerado por inteligência artificial. <a href="https://ordemparanormal.com.br/licenca" target="_blank" rel="noopener noreferrer">Licença da Comunidade</a>. ${c.ruleset==='vulcan'?'Criação e equipamentos: Homebrews de Ordem II — Vulcan v6 (09/11/2026).':'Regras: Teorias e Homebrews — Static, Ojimo, Portill e Vescose.'}</footer>
- </main></div><div id="notice" class="notice" role="status"></div>${renderCropModal()}${renderFolderDialog()}</div>`;
+ </main></div><div id="notice" class="notice" role="status"></div>${renderCropModal()}${renderFolderDialog()}${renderChoiceDialog(c)}</div>`;
  if(avatarCrop)drawAvatarCrop();
+ if(editorScroll){const scroller=root.querySelector('.op-inline-dialog-content');if(scroller)scroller.scrollTop=editorScroll;}
  root.querySelectorAll('.op-relation-description textarea').forEach(resizeRelationDescription);
 }
 function resizeRelationDescription(el){
@@ -332,7 +425,7 @@ function renderOverview(c,d,occ,profile){
  <div class="attributes">${[['fisico','Físico'],['emocao','Emoção'],['mente','Mente']].map(([id,label])=>`<div class="attribute"><span>${label}</span><div class="attribute-control"><select data-bind="attributes.${id}">${options(dice,c.attributes[id])}</select><button class="roll-btn" data-roll-attr="${id}" title="Rolar d${c.attributes[id]}">Rolar</button></div></div>`).join('')}</div>
  ${progressLine(c.ruleset==='vulcan'?'Pontos de atributo — Vulcan':'Pontos de atributo (cálculo teórico)',d.attrLeft,d.attrBudget)}
  ${d.attrLeft<0?'<p class="warning">Atenção: alocação de atributos acima da sugestão para este nível.</p>':''}
- <p class="hint">${c.ruleset==='vulcan'?'Vulcan: d6 inicial em cada atributo, 2 pontos para distribuir; pode reduzir um d6 a d4 para ganhar 1 ponto; aumentos nos níveis 4, 7 e 10.':'Static: d6 inicial, 1 ponto para distribuir; pode reduzir um atributo a d4; aumentos nos níveis 2, 5 e 8.'}</p>
+ ${c.ruleset==='vulcan'?'':`<p class="hint">Static: d6 inicial, 1 ponto para distribuir; pode reduzir um atributo a d4; aumentos nos níveis 2, 5 e 8.</p>`}
  </section></div>
  <div class="stack"><section class="panel resource"><div class="panel-header"><div><span class="kicker">SOBREVIVÊNCIA</span><h2>Vida & Determinação</h2></div><button class="btn tiny" data-action="reset-current">Preencher atuais</button></div>
  <div class="resource-row"><div class="resource-label"><strong>Pontos de Vida</strong><span>Físico d${c.attributes.fisico} + Atletismo d${c.skills.find(s=>s.id==='atletismo')?.die||4}${d.pvOccupation?` · Ocupação +${d.pvOccupation}`:''}</span></div><div class="resource-max"><strong>${d.pvMax}</strong><span>máx.</span></div></div>
@@ -352,7 +445,7 @@ function renderOverview(c,d,occ,profile){
 function renderSkills(c,d){
  const att={fisico:'Físico',emocao:'Emoção',mente:'Mente'};
  return `<section class="panel"><div class="panel-header"><div><span class="kicker">TREINAMENTO</span><h2>Perícias</h2></div><span class="tag soft">20 perícias fixas</span></div>
- <div class="skill-stats">${progressLine('Pontos sugeridos no nível',d.skillLeft,d.skillBudget)}<p class="hint">${c.ruleset==='vulcan'?`Regras da mesa: no nível 1, você recebe 4 + o valor máximo do dado de Mente (4 + ${c.attributes.mente} = ${4+c.attributes.mente}) pontos de treinamento; nos níveis 3, 6 e 9, recebe +6 pontos de treinamento/habilidade. Perícias começam em d4 e o limite inicial é d8.`:'Static: distribuição sugerida baseada em Mente, e +7 pontos nos níveis 3, 6 e 9.'} Ao testar uma perícia, a extensão soma o resultado de <strong>dois dados: perícia + atributo</strong>.</p>
+ <div class="skill-stats">${progressLine('Pontos sugeridos no nível',d.skillLeft,d.skillBudget)}${c.ruleset==='vulcan'?'':`<p class="hint">Static: distribuição sugerida baseada em Mente, e +7 pontos nos níveis 3, 6 e 9. Ao testar uma perícia, a extensão soma o resultado de <strong>dois dados: perícia + atributo</strong>.</p>`}
  ${c.ruleset==='vulcan'&&c.level===1&&c.skills.some(s=>s.die>8)?'<p class="warning">Vulcan: no nível 1, o limite de treinamento recomendado é d8.</p>':''}<div class="form-grid single-small">${numfld('Pontos gastos em melhorias de habilidades*','spentSkillAbility',c.spentSkillAbility)}</div></div>
  <div class="skill-table skill-table-fixed"><div class="table-head"><span>PERÍCIA</span><span>ATRIBUTO FIXO</span><span>TREINAMENTO</span><span>TESTE</span></div>
  ${c.skills.map(s=>`<div class="skill-entry skill-entry-fixed"><div class="fixed-skill-name">${esc(s.name)}${s.id==='aptidao'?`<input aria-label="Especificar Aptidão" class="aptidao-specialty" maxlength="60" placeholder="Ex.: Humanas" data-kind="skill" data-item-id="${s.id}" data-prop="specialty" value="${esc(s.specialty||'')}"/>`:''}</div><span class="fixed-skill-attr">${esc(att[s.attribute])} · d${c.attributes[s.attribute]}</span><select aria-label="Treinamento em ${esc(s.name)}" data-kind="skill" data-item-id="${s.id}" data-prop="die">${options(DICE.map(n=>({value:n,name:`d${n}`})),s.die)}</select><button class="btn roll-combined" data-roll-skill="${s.id}" title="Rolar ${esc(skillLabel(s))}">🎲 d${s.die} + d${c.attributes[s.attribute]}</button><input class="skill-notes" aria-label="Notas de ${esc(s.name)}" placeholder="Observações, bônus, especialização..." data-kind="skill" data-item-id="${s.id}" data-prop="notes" value="${esc(s.notes)}"/></div>`).join('')}</div>
@@ -577,6 +670,7 @@ function renderGeneralItemCard(item){
  const source=getVulcanItem(item.sourceId);
  const description=source?.origin==='mesa'?`${source.description||''}${source.effect?' '+source.effect:''}`:(VULCAN_ITEM_EFFECTS[source?.name]||'');
  const isAmmo=Boolean(item.ammo);
+ const backpack=isBackpack(item),worn=backpack&&item.equipped===true,bonus=backpackSpace(item);
  const available=item.ammo?.remaining??0,total=item.ammo?.total??0;
  const percent=total?Math.max(0,Math.min(100,Math.round(100*available/total))):0;
  return `<article class="op-general-card ${expanded?'expanded':''}">
@@ -589,6 +683,7 @@ function renderGeneralItemCard(item){
    <div class="op-weapon-tags"><span>${esc(item.category||'Item comum')}</span><span>${fmtCost(item.cost)} PC por unidade</span><span>${fmtLoad(item.load)} carga por unidade</span><span>Qtd. ${esc(item.quantity)}</span></div>
    ${description?`<div class="op-weapon-detail-row"><strong>Descrição e efeito</strong><p>${esc(description)}</p></div>`:''}
    ${item.notes?`<div class="op-weapon-detail-row"><strong>Observações</strong><p>${esc(item.notes)}</p></div>`:''}
+   ${backpack?`<div class="op-backpack-status"><strong>Mochila ${worn?'vestida':'guardada'} · ${bonus||0} espaços ativos</strong><p>${item.modifications?.mochila_ampliada?'Aprimorada: comporta 8 espaços.':'Capacidade padrão: 4 espaços; aprimore por +1 PC para 8.'} Não ocupa espaço próprio e não acumula bônus com outra mochila.</p><div class="op-weapon-footer"><button type="button" class="btn tiny ${worn?'quiet':'primary'}" data-action="backpack-toggle" data-id="${esc(item.id)}">${worn?'Guardar mochila':'Vestir mochila'}</button>${!item.modifications?.mochila_ampliada?`<button type="button" class="btn tiny quiet" data-action="backpack-upgrade" data-id="${esc(item.id)}">Aprimorar para 8 (+1 PC)</button>`:''}</div></div>`:''}
    ${isAmmo?`<div class="op-general-ammo"><strong>Controle manual de munição</strong><div class="op-consumable-controls"><button type="button" class="btn tiny" data-action="ammo-change" data-id="${esc(item.id)}" data-delta="-1" ${available===0?'disabled':''}>− Disparar</button><b>${available} / ${total}</b><button type="button" class="btn tiny quiet" data-action="ammo-change" data-id="${esc(item.id)}" data-delta="1" ${available>=total?'disabled':''}>+ Corrigir</button></div><small>O controle não consome disparos automaticamente.</small></div>`:''}
    <div class="op-weapon-footer"><button type="button" class="btn tiny quiet" data-action="general-card-edit" data-id="${esc(item.id)}" aria-expanded="${editing?'true':'false'}">${editing?'Fechar edição':'Editar item'}</button><button type="button" class="btn tiny quiet danger-text" data-action="remove-gear" data-id="${esc(item.id)}">Remover do inventário</button></div>
    ${editing?`<div class="op-general-editor"><label><span>Nome</span><input maxlength="120" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="name" value="${esc(item.name)}"/></label><label><span>Quantidade</span><input type="number" min="0" max="9999" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="quantity" value="${item.quantity}" ${isAmmo?'readonly title="Adicione pacotes pela loja de munição"':''}/></label><label><span>PC (un.)</span><input type="number" min="0" step="1" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="cost" value="${item.cost==null?'':esc(item.cost)}"/></label><label><span>Carga (un.)</span><input type="number" min="0" step="0.5" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="load" value="${item.load==null?'':esc(item.load)}"/></label><label class="op-general-notes"><span>Observações completas</span><textarea rows="5" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="notes">${esc(item.notes)}</textarea></label></div>`:''}
@@ -634,7 +729,7 @@ function renderGear(c){
  const catalogItem=catalog.find(i=>i.id===catalogSelected)||catalog[0];
  return `<div class="stack"><section class="panel"><div class="panel-header"><div><span class="kicker">EQUIPAMENTO · VULCAN V6</span><h2>Inventário e Pontos de Compra</h2></div>${tag(d.patamar)}</div>
  <div class="vulcan-economy-grid">${numfld('Nível de Riqueza (NR)','economy.wealthLevel',c.economy.wealthLevel,1,100)}${numfld('PC disponíveis','economy.pcCurrent',c.economy.pcCurrent,0,99999)}${numfld('Bônus de espaços','economy.slotsBonus',c.economy.slotsBonus,0,1000)}${fld('Proficiências','economy.proficiencies',c.economy.proficiencies)}</div>
- <div class="vulcan-stats"><div><span>Espaços usados</span><strong class="${d.overloaded?'overloaded':''}">${String(d.usedSlots).replace('.',',')} / ${d.inventoryCapacity}</strong></div><div><span>PC sugeridos na criação</span><strong>${c.economy.wealthLevel*5} PC</strong></div><div><span>Patamar</span><strong>${d.patamar} (NR sugerido: ${d.wealthSuggested})</strong></div></div>
+ <div class="vulcan-stats"><div><span>Espaços usados</span><strong class="${d.overloaded?'overloaded':''}">${String(d.usedSlots).replace('.',',')} / ${d.inventoryCapacity}</strong>${d.backpackBonus?`<small>Inclui +${d.backpackBonus} da mochila vestida</small>`:''}</div><div><span>PC sugeridos na criação</span><strong>${c.economy.wealthLevel*5} PC</strong></div><div><span>Patamar</span><strong>${d.patamar} (NR sugerido: ${d.wealthSuggested})</strong></div></div>
  <div class="vulcan-toolbar"><button class="btn quiet" data-action="suggest-wealth">Aplicar NR sugerido</button><button class="btn quiet" data-action="suggest-pc">Definir PC inicial = NR × 5</button></div>
  ${d.overloaded?'<p class="warning">Carga acima da capacidade. O homebrew indica condição Fraco quando os espaços excedem o limite.</p>':''}
  <p class="hint">Pontos de Compra são editáveis. Comprar no catálogo desconta PC; adicionar sem comprar não desconta. Evoluir de nível durante a campanha não gera PC automaticamente. Itens com carga “—” ou “*” estão indeterminados no PDF e não entram na soma até serem definidos.</p></section>
@@ -644,6 +739,7 @@ function renderGear(c){
  <label class="input-group"><span>Item</span><select data-catalog-item>${catalog.map(i=>`<option value="${esc(i.id)}" ${catalogItem?.id===i.id?'selected':''}>${esc(i.name)} · PC ${fmtCost(i.cost)} · ${fmtLoad(i.load)} esp.</option>`).join('')}</select></label></div>
  ${catalogItem?`<div class="vulcan-catalog-detail"><strong>${esc(catalogItem.name)}</strong> · PC ${fmtCost(catalogItem.cost)} · ${fmtLoad(catalogItem.load)} esp. · ${catalogItem.origin==='mesa'?'regra da mesa':`pág. ${catalogItem.sourcePage}`}${catalogItem.origin==='mesa'?`<p>${esc(catalogItem.description)}</p><p class="protection-mechanics"><strong>Regra:</strong> ${esc(catalogItem.effect)}</p>`:`<p>${esc(VULCAN_ITEM_EFFECTS[catalogItem.name]||'Descrição ainda não encontrada no PDF. Consulte a página indicada.')}</p>`}</div>`:''}
  ${renderProtectionPurchaseOptions(catalogItem)}
+ ${catalogItem?.name==='Mochila'?`<label class="op-backpack-purchase"><input type="checkbox" data-catalog-backpack-upgrade ${catalogBackpackUpgrade?'checked':''}/> Aprimorar Mochila para 8 espaços (+1 PC) · custo total ${Number(catalogItem.cost)+Number(catalogBackpackUpgrade)} PC</label>`:''}
  <div class="vulcan-toolbar"><button class="btn primary" data-action="catalog-add">+ Adicionar ao inventário</button><button class="btn quiet" data-action="catalog-buy">Comprar usando PC</button><button class="btn quiet" data-action="add-gear">+ Item personalizado</button></div>
  <p class="hint">Itens gerais do PDF Vulcan e equipamentos aprovados pela mesa. Proteções para o tronco não devem ser sobrepostas. Escudos exigem empunhadura. Pontos de Armadura são gastos manualmente: cada ponto absorve até 10 de dano; ao gastar o último, a proteção se perde. Carga e PC são calculados no inventário. Potes têm quatro aplicações manuais.</p></section>
  <section class="panel"><div class="panel-header"><div><span class="kicker">MOCHILA</span><h2>Equipamentos de ${esc(c.identity.name||'personagem')}</h2></div>${tag(`${c.gear.length} registros`)}</div>
@@ -663,16 +759,205 @@ function editInput(input){
  queueSave();
 }
 function exportJson(all){
- save();const data=makeExport(all?characters:[current()],folders);const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+ save();const data=makeExport(all?characters:[current()],folders);if(all&&gmBridge.state.role!=='PLAYER')data.gmSheets=gmSheets;const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
  const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=all?'fichas-op2-backup.json':`ficha-op2-${current().identity.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').slice(0,40)||'agente'}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast('Backup JSON exportado.');
 }
 function roll(die,label){
  const array=new Uint32Array(1);let n;if(crypto?.getRandomValues){crypto.getRandomValues(array);n=1+array[0]%die;}else n=1+Math.floor(Math.random()*die);
  lastRoll=`${label}: d${die} → ${n}`;for(const id of ['roll-display','op-last-roll']){const display=document.getElementById(id);if(display)display.textContent=lastRoll;}toast(`🎲 ${lastRoll} (rolagem local)`);
 }
-root.addEventListener('input',e=>{if(e.target.matches('.op-relation-description textarea'))resizeRelationDescription(e.target);if(e.target.matches('[data-weapon-name]')){weaponCustomName=e.target.value;const preview=root.querySelector('[data-weapon-preview-name]');if(preview)preview.textContent=weaponCustomName||'Arma personalizada';return;}if(e.target.matches('[data-crop]')&&avatarCrop){avatarCrop[e.target.dataset.crop]=Number(e.target.value);drawAvatarCrop();return;}const input=e.target.closest('input[data-bind],textarea[data-bind],select[data-bind],input[data-kind],textarea[data-kind],select[data-kind]');if(input&&input.tagName!=='SELECT')editInput(input);});
+
+// Editores do mestre isolados dos campos de personagem — não passam por editInput.
+function gmEditField(el,rerender){
+ if(!canGM())return;
+ const s=gmSheets.find(x=>x.id===gmEditId);if(!s)return;
+ const key=el.dataset.gmField,value=el.value;
+ if(key.startsWith('attribute-')&&['npc','monster'].includes(s.kind)&&['fisico','mente','emocao'].includes(key.slice(10)))s.attributes[key.slice(10)]=[4,6,8,10,12,20].includes(Number(value))?Number(value):6;
+ else if(key.startsWith('entry-')){
+  const kinds=['items','actions','powers'];const kind=kinds.find(k=>key.startsWith(`entry-${k}-`));
+  if(kind&&Array.isArray(s[kind])){const suffix=key.slice(`entry-${kind}-`.length);const fields=kind==='items'?['name','quantity','notes']:['name','description'];const prop=fields.find(p=>suffix.endsWith(`-${p}`));const id=prop?suffix.slice(0,-prop.length-1):'';const item=s[kind].find(x=>x.id===id);
+   if(item&&prop)item[prop]=prop==='quantity'?Math.max(0,Math.min(999,Number(value)||0)):value.slice(0,prop==='name'?130:4000);
+  }
+ }else if(['pvCurrent','pvMax'].includes(key)){s[key]=Math.max(key==='pvMax'?1:0,Math.min(99999,Number(value)||0));if(key==='pvMax')s.pvCurrent=Math.min(s.pvCurrent,s.pvMax);}
+ else if(['name','vocation','element','notes','fearEnigma'].includes(key)){
+  s[key]=value.slice(0,key==='fearEnigma'?8000:key==='notes'?5000:110);
+  if(key==='element'&&s.kind==='monster'){if(!FEAR_ELEMENTS.includes(s.element))s.element='Sangue';s.elements=gmElementList(s);}
+ }
+ saveGM();if(rerender&&(el.tagName==='SELECT'||['pvCurrent','pvMax'].includes(key)))render();
+}
+// Campos do inventário de NPC: usam os MESMOS objetos de equipamento dos agentes.
+function gmInventoryCurrent(){const s=gmSheets.find(x=>x.id===gmEditId);return canGM()&&s?.kind==='npc'?s:null;}
+function gmInventoryEditField(el){
+ const s=gmInventoryCurrent();if(!s)return;
+ const item=s.items.find(x=>x.id===el.dataset.gmItemId),prop=el.dataset.gmItemProp;
+ if(!item||!['name','quantity','notes','cost','load'].includes(prop))return;
+ if(prop==='quantity'){
+  const previous=item.quantity,next=Math.max(0,Math.min(item.protectionSlot||item.weapon?1:999,Math.trunc(Number(el.value)||0)));
+  if(next!==previous){
+   const uses=item.ammo?item.ammo:item.consumable;
+   if(uses){
+    const perUnit=item.ammo?.perPack||getEquipmentUseRule(item)?.uses||1;
+    const spent=Math.max(0,uses.total-uses.remaining);
+    uses.total=Math.max(0,uses.total+(next-previous)*perUnit);
+    uses.remaining=Math.max(0,uses.total-spent);
+   }
+   item.quantity=next;
+  }
+ }else if(prop==='cost'||prop==='load'){
+  item[prop]=el.value.trim()===''?null:Math.max(0,Math.min(999,Number(el.value)||0));
+ }else item[prop]=String(el.value).slice(0,prop==='name'?120:2000);
+ saveGM();
+}
+function gmInventoryControl(el){
+ const s=gmInventoryCurrent();if(!s)return;
+ const key=el.dataset.gmInventoryControl,value=el.value;
+ if(!Object.prototype.hasOwnProperty.call(npcInventoryUI,key))return;
+ npcInventoryUI[key]=value;
+ if(['category','selected'].includes(key)){npcInventoryUI.protectionMods=[];npcInventoryUI.isolation='Fogo';npcInventoryUI.backpackUpgrade=false;if(key==='category')npcInventoryUI.selected='';}
+ if(['weaponFamily','weaponProficiency','weaponHands','weaponDamageType','weaponAmmoType'].includes(key)){
+  const u=npcInventoryUI;u.weaponMods={};
+  const valid=weaponAmmoChoices(u.weaponFamily,u.weaponProficiency,u.weaponFamily==='disparo'?'2':u.weaponHands);
+  if(!valid.includes(u.weaponAmmoType))u.weaponAmmoType=valid[0]||'';
+ }
+ if(key==='ammoType'&&!['Balas','Flechas'].includes(value))npcInventoryUI.ammoModification='comum';
+ render();
+}
+async function gmInventoryAction(btn){
+ const s=gmInventoryCurrent();if(!s)return;
+ const action=btn.dataset.action,id=btn.dataset.id,items=s.items,item=items.find(x=>x.id===id),ui=npcInventoryUI;
+ if(action==='gm-inv-toggle-weapons'){ui.weaponOpen=!ui.weaponOpen;render();return;}
+ if(action==='gm-inv-toggle-ammo'){ui.ammoOpen=!ui.ammoOpen;render();return;}
+ if(action==='gm-inv-toggle'){if(expandedNpcItems.has(id))expandedNpcItems.delete(id);else expandedNpcItems.add(id);render();return;}
+ if(action==='gm-inv-add-catalog'){
+  const selected=root.querySelector('[data-gm-inventory-control="selected"]')?.value;
+  const result=addNpcCatalogItem(items,selected,ui.protectionMods,ui.isolation,ui.backpackUpgrade);
+  if(!result.ok)return toast(result.reason,true);
+  ui.protectionMods=[];ui.isolation='Fogo';ui.backpackUpgrade=false;saveGM();render();toast(`Item adicionado ao NPC: ${result.item.name}.`);return;
+ }
+ if(action==='gm-inv-add-custom'){
+  const it=addNpcCustomItem(items);if(!it)return toast('O inventário atingiu o limite.',true);
+  expandedNpcItems.add(it.id);saveGM();render();toast('Item próprio adicionado: edite os detalhes no card.');return;
+ }
+ if(action==='gm-inv-add-weapon'){
+  const validAmmo=weaponAmmoChoices(ui.weaponFamily,ui.weaponProficiency,ui.weaponFamily==='disparo'?'2':ui.weaponHands);
+  const result=addNpcWeapon(items,{name:ui.weaponName,proficiency:ui.weaponProficiency,hands:ui.weaponHands,family:ui.weaponFamily,
+   damageType:ui.weaponDamageType,ammoType:validAmmo.includes(ui.weaponAmmoType)?ui.weaponAmmoType:(validAmmo[0]||''),mods:ui.weaponMods});
+  if(!result.ok)return toast(result.reason,true);
+  ui.weaponName='';ui.weaponMods={};saveGM();render();toast(`Arma adicionada: ${result.item.name}.`);return;
+ }
+ if(action==='gm-inv-add-ammo'){
+  const result=addNpcAmmo(items,{type:ui.ammoType,calibre:ui.ammoCalibre,modification:ui.ammoModification});
+  if(!result.ok)return toast(result.reason,true);
+  saveGM();render();toast(`Munição adicionada: ${result.item.name}.`);return;
+ }
+ if(action==='gm-inv-prepare-arrow'){
+  const result=prepareArrow(items,'Único',ui.arrowPrep,makeId());
+  if(!result.ok)return toast(result.reason,true);
+  saveGM();render();toast(`Preparada: ${result.name}.`);return;
+ }
+ if(!item)return;
+ if(action==='gm-inv-remove'){
+  if(!confirm(`Remover "${item.name}" do inventário deste NPC?`))return;
+  s.items=items.filter(x=>x.id!==id);expandedNpcItems.delete(id);saveGM();render();return;
+ }
+ if(action==='gm-inv-backpack-toggle'||action==='gm-inv-backpack-upgrade'){
+  if(!isBackpack(item))return;
+  if(action==='gm-inv-backpack-toggle'){
+   if(!setBackpackEquipped(items,id,item.equipped!==true))return toast('Mochila não disponível.',true);
+   saveGM();render();return;
+  }
+  if(upgradeBackpack(item)){saveGM();render();toast('Mochila do NPC aprimorada: +1 PC no custo de referência.');}
+  return;
+ }
+ if(action==='gm-inv-equip'){
+  const status=!isProtectionEquipped(item),result=setProtectionEquipped(items,id,status);
+  if(!result.ok)return toast('Esta proteção não pode ser vestida.',true);
+  saveGM();render();toast(status?(result.unequipped.length?`Guardados automaticamente: ${result.unequipped.join(', ')}.`:'Proteção em uso.'):'Proteção guardada.');return;
+ }
+ if(action==='gm-inv-armor-spend'||action==='gm-inv-armor-correct'){
+  if(action==='gm-inv-armor-correct'){
+   if(correctArmorPoint(item)){saveGM();render();}return;
+  }
+  const points=protectionCardDetails(item).armorPoints;
+  if(!points||points.current<1)return;
+  if(points.current===1&&!confirm(`Gastar o último ponto de "${item.name}"? A proteção será removida do NPC.`))return;
+  const res=spendArmorPoint(item);if(res.destroyed){s.items=items.filter(x=>x.id!==id);expandedNpcItems.delete(id);}
+  if(res.ok){saveGM();render();}return;
+ }
+ if(action==='gm-inv-rocket-reload'||action==='gm-inv-rocket-fire'){
+  const result=npcRocketAction(items,id,action==='gm-inv-rocket-reload'?'reload':'fire');
+  if(!result.ok)return toast(result.reason,true);
+  saveGM();render();toast(action==='gm-inv-rocket-reload'?'Foguete carregado da reserva. Recarga exige uma ação.':'Disparo marcado. É preciso recarregar.');return;
+ }
+ if(action==='gm-inv-stock'){
+  const delta=Number(btn.dataset.delta)||0;
+  if((item.ammo?changeAmmo(item,delta):changeEquipmentUses(item,delta))){saveGM();render();}return;
+ }
+ if(action==='gm-inv-apply-protection'){
+  const modId=[...root.querySelectorAll('[data-gm-item-mod]')].find(x=>x.dataset.gmItemMod===id)?.value;
+  const type=[...root.querySelectorAll('[data-gm-item-isolation]')].find(x=>x.dataset.gmItemIsolation===id)?.value||'Fogo';
+  const mod=PROTECTION_MODS.find(x=>x.id===modId);
+  if(!mod||!applyProtectionMod(item,modId,type))return toast('Modificação incompatível.',true);
+  item.cost=(Number(item.cost)||0)+mod.cost;saveGM();render();toast(`Modificação ${mod.name} adicionada.`);return;
+ }
+ if(action==='gm-inv-apply-weapon'){
+  const modId=[...root.querySelectorAll('[data-gm-item-weapon-mod]')].find(x=>x.dataset.gmItemWeaponMod===id)?.value;
+  if(!addWeaponMod(item,modId))return toast('Modificação incompatível.',true);
+  saveGM();render();toast('Modificação adicionada à arma.');return;
+ }
+}
+async function gmAction(btn){
+ const action=btn.dataset.action,id=btn.dataset.id;
+ if(action==='gm-preview'){gmPreview=true;gmActive=true;gmMode='list';render();return;}
+ if(action==='gm-open'){if(!canGM())return;gmActive=true;gmMode='list';render();return;}
+ if(action==='gm-exit'){gmActive=false;gmPreview=false;gmMode='list';render();return;}
+ if(action==='gm-share'){
+  if(gmBridge.state.role!=='PLAYER')return;
+  const next=gmBridge.state.sharedCharacterId===currentId?'':currentId;
+  try{await gmBridge.setSharing(next);render();toast(next?'Compartilhamento ligado. Apenas o mestre verá o conteúdo na interface.':'Compartilhamento encerrado.');}catch(err){toast('Não foi possível compartilhar: '+err.message,true);}return;
+ }
+ if(action==='gm-export'){if(canGM())gmFileBackup();return;}
+ if(!canGM())return;
+ if(action.startsWith('gm-inv-')){await gmInventoryAction(btn);return;}
+ if(action==='gm-portrait-upload'){if(gmSheets.some(s=>s.id===gmEditId))gmPortraitFile?.click();return;}
+ if(action==='gm-portrait-remove'){const s=gmSheets.find(s=>s.id===gmEditId);if(!s)return;s.portrait='';saveGM();render();toast('Retrato removido da ficha.');return;}
+ if(action==='gm-roll-skill'){const s=gmSheets.find(s=>s.id===gmEditId),skill=s?.skills.find(sk=>sk.id===btn.dataset.skillId);if(!s||!skill||!['npc','monster'].includes(s.kind))return;const roll=rollSkillTest(skill,s.attributes);toast(`${skillLabel(skill)}: d${roll.skillDie} (${roll.skillResult}) + d${roll.attributeDie} (${roll.attributeResult}) = ${roll.total}`);return;}
+ if(action==='gm-request'){await gmBridge.requestShared();render();return;}
+ if(action==='gm-create-npc'||action==='gm-create-monster'){
+  const s=createGmSheet(action==='gm-create-npc'?'npc':'monster');gmSheets.unshift(s);gmEditId=s.id;npcInventoryUI=createNpcInventoryUI();expandedNpcItems.clear();gmMode='editor';gmActive=true;saveGM();render();return;
+ }
+ if(action==='gm-edit'){gmEditId=id;npcInventoryUI=createNpcInventoryUI();expandedNpcItems.clear();gmMode='editor';render();return;}
+ if(action==='gm-view-player'){gmRemoteId=id;gmMode='remote';render();return;}
+ if(action==='gm-close'){gmMode='list';render();return;}
+ if(action==='gm-delete'){
+  const s=gmSheets.find(x=>x.id===id);if(!s||!confirm(`Excluir a ficha de ${s.name}? Faça backup se desejar preservá-la.`))return;
+  gmSheets=gmSheets.filter(x=>x.id!==id);gmMode='list';saveGM();render();return;
+ }
+ if(action==='gm-add-entry'){
+  const s=gmSheets.find(x=>x.id===gmEditId),kind=btn.dataset.entryType;if(!s||!['items','actions','powers'].includes(kind)||!Array.isArray(s[kind])||s[kind].length>=100)return;
+  s[kind].push(kind==='items'?{id:makeId(),name:'Novo item',quantity:1,notes:''}:{id:makeId(),name:kind==='actions'?'Nova ação':'Novo poder',description:''});saveGM();render();return;
+ }
+ if(action==='gm-remove-entry'){
+  const s=gmSheets.find(x=>x.id===gmEditId),kind=btn.dataset.entryType;if(!s||!['items','actions','powers'].includes(kind)||!Array.isArray(s[kind]))return;
+  s[kind]=s[kind].filter(x=>x.id!==id);saveGM();render();return;
+ }
+ if(action==='gm-link'&&gmTokenId){
+  const ok=await gmBridge.linkToken(gmTokenId,btn.dataset.kind,id,btn.dataset.owner||'');if(ok){gmTokenLink=await gmBridge.getTokenLink(gmTokenId);toast('Token vinculado à ficha.');render();}else toast('Falha ao vincular o token.',true);return;
+ }
+ if(action==='gm-unlink'&&gmTokenId){if(await gmBridge.clearToken(gmTokenId)){gmTokenLink=null;render();}return;}
+}
+root.addEventListener('input',e=>{if(e.target.matches('[data-gm-item-id]')){gmInventoryEditField(e.target);return;}if(e.target.matches('[data-gm-inventory-control="weaponName"]')){npcInventoryUI.weaponName=e.target.value;return;}if(e.target.matches('[data-gm-field]')){gmEditField(e.target,false);return;}if(e.target.matches('.op-relation-description textarea'))resizeRelationDescription(e.target);if(e.target.matches('[data-weapon-name]')){weaponCustomName=e.target.value;const preview=root.querySelector('[data-weapon-preview-name]');if(preview)preview.textContent=weaponCustomName||'Arma personalizada';return;}if(e.target.matches('[data-crop]')&&avatarCrop){avatarCrop[e.target.dataset.crop]=Number(e.target.value);drawAvatarCrop();return;}const input=e.target.closest('input[data-bind],textarea[data-bind],select[data-bind],input[data-kind],textarea[data-kind],select[data-kind]');if(input&&input.tagName!=='SELECT')editInput(input);});
 root.addEventListener('change',e=>{
  const el=e.target;
+ if(el.matches('[data-gm-item-id]')){gmInventoryEditField(el);render();return;}
+ if(el.matches('[data-gm-backpack-upgrade]')){npcInventoryUI.backpackUpgrade=el.checked;render();return;}
+ if(el.matches('[data-gm-inventory-control]')){gmInventoryControl(el);return;}
+ if(el.matches('[data-gm-weapon-mod]')){const sh=gmInventoryCurrent();if(sh){npcInventoryUI.weaponMods[el.dataset.gmWeaponMod]=Number(el.value)||0;render();}return;}
+ if(el.matches('[data-gm-inventory-mod]')){const sh=gmInventoryCurrent();if(!sh)return;const selected=root.querySelector('[data-gm-inventory-control="selected"]')?.value;const item=getVulcanItem(selected),id=el.dataset.gmInventoryMod;const next=el.checked?[...npcInventoryUI.protectionMods,id]:npcInventoryUI.protectionMods.filter(x=>x!==id);if(planProtectionPurchase(item,next,npcInventoryUI.isolation))npcInventoryUI.protectionMods=next;else toast('Modificações incompatíveis.',true);render();return;}
+ if(el.matches('[data-gm-field]')){gmEditField(el,true);return;}
+ if(el.matches('[data-gm-element]')){if(!canGM())return;const s=gmSheets.find(x=>x.id===gmEditId),element=el.dataset.gmElement;if(!s||s.kind!=='monster'||!FEAR_ELEMENTS.includes(element)||element===s.element)return;const elements=new Set(gmElementList(s));if(el.checked)elements.add(element);else elements.delete(element);s.elements=[s.element,...[...elements].filter(v=>v!==s.element)];saveGM();render();return;}
+ if(el.matches('[data-gm-skill]')){const sh=gmSheets.find(x=>x.id===gmEditId),sk=sh?.skills.find(x=>x.id===el.dataset.gmSkill);if(sk&&canGM()){sk.die=Number(el.value);saveGM();render();}return;}
+ if(el.matches('[data-ui-size]')){setUiSize(el.value);return;}
  if(el.matches('[data-move-folder]')){current().folder=el.value;queueSave();render();return;}
  if(el.matches('[data-weapon-family]')){weaponFamily=el.value;weaponModSelection={};if(weaponFamily==='disparo'){weaponHands='2';weaponAmmoType='Flechas';}else weaponAmmoType='';render();return;}
  if(el.matches('[data-weapon-damage-type]')){weaponDamageType=el.value;weaponModSelection={};render();return;}
@@ -691,8 +976,9 @@ root.addEventListener('change',e=>{
  if(el.matches('[data-weapon-ammo-type]')){weaponAmmoType=el.value;if(weaponAmmoType==='Foguetes')delete weaponModSelection.calibre_grosso;render();return;}
  if(el.matches('[data-ammo-type]')){ammoType=el.value;if(!['Balas','Flechas'].includes(ammoType))ammoModification='comum';if(ammoType==='Balas'&&!WEAPON_AMMO_CALIBRES.includes(ammoCalibre))ammoCalibre='Curto';render();return;}
  if(el.matches('[data-ammo-calibre]')){ammoCalibre=el.value;render();return;}
- if(el.matches('[data-catalog-category]')){catalogCategory=el.value;catalogSelected='';catalogProtectionMods=[];catalogIsolationType='Fogo';render();return;}
- if(el.matches('[data-catalog-item]')){catalogSelected=el.value;catalogProtectionMods=[];catalogIsolationType='Fogo';render();return;}
+ if(el.matches('[data-catalog-category]')){catalogCategory=el.value;catalogSelected='';catalogProtectionMods=[];catalogIsolationType='Fogo';catalogBackpackUpgrade=false;render();return;}
+ if(el.matches('[data-catalog-backpack-upgrade]')){catalogBackpackUpgrade=el.checked;render();return;}
+ if(el.matches('[data-catalog-item]')){catalogSelected=el.value;catalogProtectionMods=[];catalogIsolationType='Fogo';catalogBackpackUpgrade=false;render();return;}
  if(el.matches('[data-catalog-isolation]')){catalogIsolationType=el.value;render();return;}
  if(el.matches('[data-catalog-protection-mod]')){
    const id=el.dataset.catalogProtectionMod;
@@ -731,6 +1017,7 @@ root.addEventListener('change',e=>{
   editInput(el);if(el.dataset.bind==='level'){queueMicrotask(render);return;}if(el.tagName==='SELECT'||el.dataset.bind==='vocationAnimalName'||el.dataset.kind==='gear'&&['quantity','cost','load'].includes(el.dataset.prop)||el.dataset.bind?.startsWith('economy.')||el.dataset.bind?.startsWith('resources.'))render();}
 
 });
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(choiceDialog){e.preventDefault();choiceDialog='';render();return;}if(inlineEditor){e.preventDefault();inlineEditor='';render();}});
 root.addEventListener('keydown',e=>{
  if(!folderDialog)return;
  if(e.key==='Escape'){e.preventDefault();folderDialog=null;render();return;}
@@ -745,8 +1032,10 @@ root.addEventListener('keydown',e=>{
 });
 root.addEventListener('click',e=>{
  const button=e.target.closest('button');if(!button)return;
- if(button.dataset.tab){if(!editingSheet)return;activeTab=button.dataset.tab;render();return;}
- if(button.dataset.character){currentId=button.dataset.character;activeTab='resumo';editingSheet=false;sheetSide='front';save();render();return;}
+ if(button.dataset.action?.startsWith('gm-')){gmAction(button);return;}
+ if(gmActive||gmTokenId)return;
+ if(button.dataset.tab){if(!editingSheet)return;inlineEditor={resumo:'details',pericias:'skills',habilidades:'abilities',equipamento:'gear'}[button.dataset.tab]||'';render();return;}
+ if(button.dataset.character){currentId=button.dataset.character;activeTab='resumo';inlineEditor='';choiceDialog='';editingSheet=false;sheetSide='front';save();render();return;}
  if(button.dataset.rollAttr){const c=current();const die=c.attributes[button.dataset.rollAttr];roll(die,button.dataset.rollAttr);return;}
  if(button.dataset.rollSkill){
   const c=current(),s=c.skills.find(x=>x.id===button.dataset.rollSkill);
@@ -767,13 +1056,30 @@ root.addEventListener('click',e=>{
   queueSave();render();return;
  }
  const action=button.dataset.action;if(!action)return;
+ if(action==='choice-open'){
+  if(!['profile','occupation'].includes(button.dataset.choiceKind))return;
+  choiceDialog=button.dataset.choiceKind;render();
+  root.querySelector('.op-choice-dialog [data-action="choice-close"]')?.focus();return;
+ }
+ if(action==='choice-close'){const previous=choiceDialog;choiceDialog='';render();root.querySelector(`[data-action="choice-open"][data-choice-kind="${previous}"]`)?.focus();return;}
+ if(action==='choice-select'){
+  const kind=button.dataset.choiceKind,id=button.dataset.choiceId;
+  if(!choiceDialog||choiceDialog!==kind||!['profile','occupation'].includes(kind))return;
+  const catalog=kind==='profile'?(current().ruleset==='vulcan'?VULCAN_PROFILE_ABILITIES:PROFILES):(current().ruleset==='vulcan'?VULCAN_VOCATIONS:OCCUPATIONS);
+  if(!catalog.some(option=>option.id===id))return;
+  choiceDialog='';const select=root.querySelector(`select[data-bind="${kind}"]`);
+  if(!select)return;select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}));render();
+  root.querySelector(`[data-action="choice-open"][data-choice-kind="${kind}"]`)?.focus();return;
+ }
  const c=current();const id=button.dataset.id;
- if(action==='flip-sheet'){sheetSide=sheetSide==='front'?'back':'front';editingSheet=false;activeTab='resumo';render();return;}
+ if(action==='flip-sheet'){sheetSide=sheetSide==='front'?'back':'front';editingSheet=false;inlineEditor='';choiceDialog='';activeTab='resumo';render();return;}
  if(action==='relation-add'){if(c.relationEntries.length>=150)return toast('Limite de 150 relações por ficha.',true);c.relationEntries.push({id:makeId(),name:'',color:'profile',rating:0,description:''});queueSave();render();return;}
  if(action==='relation-rating'){const r=c.relationEntries.find(x=>x.id===id);if(!r)return;const n=clampInt(button.dataset.value,1,5,1);r.rating=r.rating===n?0:n;queueSave();render();return;}
  if(action==='relation-remove'){const r=c.relationEntries.find(x=>x.id===id);if(!r)return;if(!confirm(`Excluir a relação com "${r.name||'esta pessoa'}"?`))return;c.relationEntries=c.relationEntries.filter(x=>x.id!==id);queueSave();render();return;}
  if(action==='relation-up'||action==='relation-down'){const i=c.relationEntries.findIndex(x=>x.id===id),j=i+(action==='relation-up'?-1:1);if(i<0||j<0||j>=c.relationEntries.length)return;[c.relationEntries[i],c.relationEntries[j]]=[c.relationEntries[j],c.relationEntries[i]];queueSave();render();return;}
- if(action==='toggle-edit'){editingSheet=!editingSheet;activeTab='resumo';render();return;}
+ if(action==='toggle-edit'){editingSheet=!editingSheet;inlineEditor='';activeTab='resumo';render();return;}
+ if(action==='inline-editor-open'){if(!editingSheet)return;const section=button.dataset.section;if(['details','skills','resources','abilities','gear'].includes(section)){inlineEditor=section;if(section==='gear'&&button.dataset.itemId){const itemId=button.dataset.itemId;expandedGeneralCards.add(itemId);expandedWeaponCards.add(itemId);expandedProtectionCards.add(itemId);expandedConsumables.add(itemId);}render();}return;}
+ if(action==='inline-editor-close'){inlineEditor='';render();return;}
  if(action==='add-folder'){openFolderDialog('create');return;}
  if(action==='sub-folder'){openFolderDialog('create','',button.dataset.folder||'');return;}
  if(action==='folder-toggle'){const f=folders.find(x=>x.id===button.dataset.folder);if(f){f.collapsed=!f.collapsed;save();render();}return;}
@@ -791,9 +1097,9 @@ root.addEventListener('click',e=>{
     avatarCrop=null;save();render();toast('Miniatura quadrada salva!');}
   catch(err){console.error(err);toast('Não consegui salvar o recorte desta imagem.',true);}return;
  }
- if(action==='new'){const next=makeCharacter('Novo agente','vulcan');characters.unshift(next);currentId=next.id;activeTab='resumo';editingSheet=false;sheetSide='front';save();render();toast('Ficha criada!');}
- if(action==='duplicate'){const next=normalizeCharacter(c);next.id=makeId();next.identity.name=(next.identity.name||'Agente')+' (cópia)';characters.unshift(next);currentId=next.id;editingSheet=false;sheetSide='front';save();render();toast('Ficha duplicada.');}
- if(action==='delete'){if(!confirm(`Excluir a ficha "${c.identity.name}" deste navegador?\n\nFaça um backup JSON antes se quiser preservá-la.`))return;characters=characters.filter(x=>x.id!==c.id);if(!characters.length)characters.push(makeCharacter());currentId=characters[0].id;activeTab='resumo';editingSheet=false;sheetSide='front';save();render();toast('Ficha excluída deste navegador.');}
+ if(action==='new'){const next=makeCharacter('Novo agente','vulcan');characters.unshift(next);currentId=next.id;activeTab='resumo';editingSheet=false;choiceDialog='';sheetSide='front';save();render();toast('Ficha criada!');}
+ if(action==='duplicate'){const next=normalizeCharacter(c);next.id=makeId();next.identity.name=(next.identity.name||'Agente')+' (cópia)';characters.unshift(next);currentId=next.id;editingSheet=false;choiceDialog='';sheetSide='front';save();render();toast('Ficha duplicada.');}
+ if(action==='delete'){if(!confirm(`Excluir a ficha "${c.identity.name}" deste navegador?\n\nFaça um backup JSON antes se quiser preservá-la.`))return;characters=characters.filter(x=>x.id!==c.id);if(!characters.length)characters.push(makeCharacter());currentId=characters[0].id;activeTab='resumo';editingSheet=false;choiceDialog='';sheetSide='front';save();render();toast('Ficha excluída deste navegador.');}
  if(action==='import')importFile.click();
  if(action==='portrait-upload'){document.getElementById('portrait-file')?.click();}
  if(action==='export-all')exportJson(true);
@@ -821,14 +1127,15 @@ root.addEventListener('click',e=>{
   const item=getVulcanItem(selected);if(!item)return toast('Selecione um item do catálogo.',true);
   const protection=item.category==='Proteções'?planProtectionPurchase(item,catalogProtectionMods,catalogIsolationType,makeId()):null;
   if(item.category==='Proteções'&&!protection)return toast('Verifique a compatibilidade das modificações.',true);
-  const totalCost=protection?protection.cost:item.cost;
+  const backpackOption=item.name==='Mochila'&&catalogBackpackUpgrade;
+  const totalCost=protection?protection.cost:(Number(item.cost)||0)+(backpackOption?1:0);
   if(action==='catalog-buy'){
     if(item.cost==null)return toast('Este item tem custo variável; ajuste os PC manualmente.',true);
     if(c.economy.pcCurrent<totalCost)return toast('PC insuficientes para comprar este item com suas modificações.',true);
     c.economy.pcCurrent-=totalCost;
   }
   if(protection)c.gear.push(protection);
-  else addCatalogEquipment(c.gear,item,makeId());
+  else addCatalogEquipment(c.gear,item,makeId(),{backpackUpgraded:backpackOption});
   // A seleção é temporária; cada compra cria sua própria proteção individual.
   catalogProtectionMods=[];catalogIsolationType='Fogo';
   queueSave();render();toast(action==='catalog-buy'?`Comprado: ${item.name} (${totalCost} PC).`:`Adicionado: ${item.name}.`);
@@ -882,6 +1189,17 @@ root.addEventListener('click',e=>{
   toast(equip?(result.unequipped.length?`${item.name} em uso. Guardados automaticamente: ${result.unequipped.join(', ')}.`:`${item.name} em uso.`):`${item.name} guardado.`);
   return;
  }
+ if(action==='backpack-toggle'||action==='backpack-upgrade'){
+  const item=c.gear.find(x=>x.id===id);if(!isBackpack(item))return;
+  if(action==='backpack-toggle'){
+   if(!setBackpackEquipped(c.gear,id,item.equipped!==true))return toast('Não foi possível vestir a mochila.',true);
+   queueSave();render();toast(item.equipped?'Mochila vestida. Espaços extras ativados.':'Mochila guardada. Capacidade reduzida.');return;
+  }
+  if(item.modifications?.mochila_ampliada)return;
+  if(c.economy.pcCurrent<1)return toast('É necessário 1 PC para aprimorar esta mochila.',true);
+  if(!upgradeBackpack(item))return;
+  c.economy.pcCurrent-=1;queueSave();render();toast('Mochila aprimorada para 8 espaços por 1 PC.');return;
+ }
  if(action==='general-card-toggle'){if(expandedGeneralCards.has(id)){expandedGeneralCards.delete(id);editingGeneralCards.delete(id);}else expandedGeneralCards.add(id);render();return;}
  if(action==='general-card-edit'){expandedGeneralCards.add(id);if(editingGeneralCards.has(id))editingGeneralCards.delete(id);else editingGeneralCards.add(id);render();return;}
 
@@ -925,6 +1243,33 @@ root.addEventListener('click',e=>{
  if(action==='add-custom-ability'){c.customAbilities.push({id:makeId(),name:'',description:''});queueSave();render();}
  if(action==='remove-custom-ability'){c.customAbilities=c.customAbilities.filter(x=>x.id!==id);queueSave();render();}
 });
+gmPortraitFile?.addEventListener('change',async event=>{
+ const file=event.target.files?.[0],sheetId=gmEditId;if(!file||!canGM())return;
+ try{
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw new Error('Selecione uma imagem JPG, PNG ou WebP.');
+  if(file.size>8_000_000)throw new Error('Imagem muito grande (máximo 8 MB).');
+  const img=await createImageBitmap(file),canvas=document.createElement('canvas');
+  try{
+   const scale=Math.min(1,420/Math.max(img.width,img.height));
+   canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+   const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Não foi possível preparar a imagem.');
+   ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  }finally{img.close?.();}
+  const format=file.type==='image/jpeg'?'image/jpeg':'image/webp';
+  let portrait=canvas.toDataURL(format,.78);
+  for(let tries=0;portrait.length>145000&&tries<4;tries++){
+   const next=document.createElement('canvas');next.width=Math.max(1,Math.round(canvas.width*.72));next.height=Math.max(1,Math.round(canvas.height*.72));
+   next.getContext('2d').drawImage(canvas,0,0,next.width,next.height);
+   canvas.width=next.width;canvas.height=next.height;canvas.getContext('2d').drawImage(next,0,0,next.width,next.height);
+   portrait=canvas.toDataURL(format,Math.max(.45,.72-tries*.08));
+  }
+  if(portrait.length>145000)throw new Error('Não foi possível compactar o retrato. Tente uma imagem menor.');
+  const sheet=gmSheets.find(s=>s.id===sheetId);if(!sheet||!canGM())return;
+  const old=sheet.portrait;sheet.portrait=portrait;
+  if(!saveGM()){sheet.portrait=old;return;}
+  render();toast('Retrato salvo na ficha do mestre.');
+ }catch(err){console.error(err);toast(err.message||'Falha ao enviar retrato.',true);}finally{event.target.value='';}
+});
 document.getElementById('portrait-file').addEventListener('change',async e=>{
  const file=e.target.files?.[0];if(!file)return;
  try{
@@ -955,9 +1300,10 @@ document.getElementById('portrait-file').addEventListener('change',async e=>{
 importFile.addEventListener('change',async()=>{
  const file=importFile.files?.[0];if(!file)return;
  try{
-  if(file.size>2_000_000)throw new Error('Arquivo muito grande para este protótipo (limite: 2 MB).');
+  if(file.size>8_000_000)throw new Error('Arquivo muito grande para este protótipo (limite: 8 MB).');
   const content=JSON.parse(await file.text());
   if(content.format!=='ficha-op2-comunidade')throw new Error('Importe um JSON exportado por esta extensão. A importação de fichas de playtest de outros programas ainda não foi implementada.');
+  if(Array.isArray(content.gmSheets)){if(!canGM()&&gmBridge.state.role!=='STANDALONE')throw new Error('Somente o mestre pode importar fichas de NPCs e Monstros.');gmSheets.push(...normalizeGmCollection(content.gmSheets).map(s=>({...s,id:makeId()})));gmSheets=gmSheets.slice(0,150);saveGM();}
   const incoming=parseCollection(content);importFolderCollection(folders,content.folders,incoming);for(const char of incoming){char.id=makeId();characters.push(char);}currentId=incoming.length?characters.at(-incoming.length).id:currentId;activeTab='resumo';editingSheet=false;sheetSide='front';save();render();toast(`${incoming.length} ficha(s) importada(s).`);
  }catch(err){toast(err.message||'Falha ao importar JSON.',true);}finally{importFile.value='';}
 });
@@ -988,4 +1334,5 @@ root.addEventListener('drop',e=>{
 });
 root.addEventListener('dragend',()=>{dragging=null;root.querySelectorAll('.folder-drag-over').forEach(n=>n.classList.remove('folder-drag-over'));});
 window.addEventListener('beforeunload' ,()=>{clearTimeout(saveTimer);save();});
-tryLoad();render();save();
+tryLoad();applyUiScale();render();save();
+gmBridge.init({getCharacter:id=>characters.find(c=>c.id===id),onChange:()=>{if(gmTokenId&&gmBridge.state.ready){gmBridge.getTokenLink(gmTokenId).then(link=>{gmTokenLink=link;render();}).catch(console.warn);}else render();}}).then(()=>{if(gmBridge.state.obr&&uiSize!=='large'){const target=UI_SIZES[uiSize];gmBridge.state.obr.action.setWidth(target.width).then(()=>gmBridge.state.obr.action.setHeight(target.height)).catch(console.warn);}if(gmTokenId)gmBridge.getTokenLink(gmTokenId).then(link=>{gmTokenLink=link;render();}).catch(console.warn);});

@@ -1,5 +1,5 @@
 import {VULCAN_VOCATIONS,VULCAN_TALENTS,VULCAN_PROFILE_ABILITIES,VULCAN_LEVEL_MILESTONES,getVulcanItem,getEquipmentUseRule} from './vulcan.js';
-import {reconcileEquippedProtections,activeProtectionSummary} from './equipment.js';
+import {reconcileEquippedProtections,activeProtectionSummary,backpackCapacityBonus,inventoryUsedSlots,reconcileBackpacks} from './equipment.js';
 /** Ficha OP II — modelo de dados local; não oficial.
  * Referência: "ORDEM PARANORMAL II — TEORIAS E HOMEBREW'S", Static, Ojimo, Portill & Vescose.
  * Valores com asteriscos são teorias/homebrew do documento, NÃO regras oficiais.
@@ -145,26 +145,16 @@ export function derive(c) {
   const wealthSuggested=level>=8?4:level>=5?3:level>=2?2:1;
   const wealthLevel=clampInt(c?.economy?.wealthLevel,1,100,1);
   const pcCurrent=clampInt(c?.economy?.pcCurrent,0,99999,5);
-  const inventoryCapacity=fisico+clampInt(c?.economy?.slotsBonus,0,1000,0);
-  // Itens de carga indeterminada (— ou *) não entram no total até a mesa definir o valor.
-  const usedSlots=Math.round((c.gear||[]).reduce((sum,item)=>{
-    const load=typeof item?.load==='number'&&Number.isFinite(item.load)?Math.max(0,item.load):0;
-    const count=clampInt(item?.quantity,0,9999,1);
-    const rule=getEquipmentUseRule(item);
-    // Kits do documento: cada uso gasto diminui um espaço de carga.
-    if(rule?.decreasingLoad&&item?.consumable){
-      const maximum=load*count;
-      const used=Math.max(0,Number(item.consumable.total)-Number(item.consumable.remaining));
-      return sum+Math.max(0,maximum-used);
-    }
-    return sum+load*count;
-  },0)*100)/100;
+  const backpackBonus=backpackCapacityBonus(c?.gear||[]);
+  const inventoryCapacity=fisico+clampInt(c?.economy?.slotsBonus,0,1000,0)+backpackBonus;
+  // Carga desconhecida (— ou *) não entra na soma enquanto não for definida pela mesa.
+  const usedSlots=inventoryUsedSlots(c?.gear||[]);
   const activeProtection=activeProtectionSummary(c?.gear||[]);
   const chosenTalents=(c?.vulcanTalents||[]).filter(id=>VULCAN_TALENTS.some(t=>t.id===id)).length;
   const upgrades=(c?.vulcanUpgrades||[]).length;
   return {level,pool,pvExtra,pdExtra,unassigned:pool-pvExtra-pdExtra,pvMax:fisico+atletismo+pvExtra+pvOccupation,
     pdMax:emocao+disciplina+pdExtra+pdOccupation,pvOccupation,pdOccupation,isVulcan,patamar,wealthSuggested,wealthLevel,pcCurrent,
-    inventoryCapacity,usedSlots,overloaded:usedSlots>inventoryCapacity,activeProtection,
+    inventoryCapacity,usedSlots,backpackBonus,overloaded:usedSlots>inventoryCapacity,activeProtection,
     attrBudget,attrSpent,attrLeft:attrBudget-attrSpent,skillBudget,spentOnSkills,spentAbility,
     skillLeft:skillBudget-spentOnSkills-spentAbility,levelSlots,chosenTalents,upgrades};
 }
@@ -230,6 +220,7 @@ export function normalizeCharacter(source) {
         (()=>{const max=typeof ref?.armor==='number'?Math.max(0,ref.armor+(x?.modifications?.reforcada?1:0)):Math.max(0,Math.floor(x.armorPoints.max));return {max,current:clampInt(x?.armorPoints?.current,0,max,max)};})():null};
   });
   reconcileEquippedProtections(c.gear);
+  reconcileBackpacks(c.gear);
   const economy=source.economy||{};
   c.economy={wealthLevel:clampInt(economy.wealthLevel,1,100,1),pcCurrent:clampInt(economy.pcCurrent,0,99999,5),
     slotsBonus:clampInt(economy.slotsBonus,0,1000,0),proficiencies:string(economy.proficiencies,250)||'Armas simples'};

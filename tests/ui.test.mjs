@@ -39,7 +39,7 @@ test('v0.1.4 remove logo, conceito e usa mochila',()=>{
  assert.doesNotMatch(app,/class="brand-mark"/);
  assert.doesNotMatch(app,/fld\('Conceito \/ descrição breve'/);
  assert.match(app,/const backpackIcon='<svg/);
- assert.match(app,/tabButton\('equipamento','Equipamento',backpackIcon\)/);
+ assert.match(app,/const backpackIcon='<svg/);assert.match(app,/sectionEditButton\('gear','equipamentos'\)/);
 });
 test('v0.1.4 mantém transparência de PNG e usa cores por perfil',()=>{
  assert.match(app,/const keepAlpha=file\.type==='image\/png'\|\|file\.type==='image\/webp'/);
@@ -60,12 +60,12 @@ test('v0.1.7 reúne miniaturas, pastas, habilidades e itens na ficha',()=>{
  assert.doesNotMatch(app,/Somente PERSONAGENS e EQUIPAMENTO/);
 });
 
-test('abas inferiores somente quando o jogador clica em Editar ficha',()=>{
+test('diário inferior sempre visível e edição contextual ativada pelo botão Editar ficha',()=>{
  assert.match(app,/let editingSheet=false/);
  assert.match(app,/data-action="toggle-edit" aria-expanded/);
  assert.match(app,/Editar ficha/);
  assert.match(app,/Concluir edição/);
- assert.match(app,/\$\{editingSheet&&sheetSide==='front'\?`<section id="sheet-edit-panels"/);
+ assert.match(app,/\$\{sheetSide==='front'\?`<section id="sheet-edit-panels"/);
  assert.match(app,/if\(action==='toggle-edit'\)\{editingSheet=!editingSheet/);
  assert.match(app,/if\(button\.dataset\.character\).*editingSheet=false/);
  assert.match(css,/\.sheet-edit-panels\{/);

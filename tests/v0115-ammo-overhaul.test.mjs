@@ -99,5 +99,5 @@ test('v0.1.15: arquivo contém criador, reservas manuais, preparo expansível e 
  assert.ok(s.includes('changeAmmo(reserve,-1)'));
  const manifest=JSON.parse(await readFile(new URL('../manifest.json',import.meta.url),'utf8'));
  assert.equal(manifest.description,'Fichas editáveis para Ordem II. Projeto não oficial.');
- assert.equal(manifest.version,'0.1.15');
+ assert.equal(manifest.version,'0.1.16');
 });
