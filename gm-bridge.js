@@ -20,6 +20,69 @@ export function canShowStandalonePreview({role,hostname='',embedded=false,hasTok
 export function canAccessMasterPanel({role,preview=false,hasToken=false,hostname='',embedded=false}={}){
  return role==='GM'||(preview&&canShowStandalonePreview({role,hostname,embedded,hasToken}));
 }
+
+// FICHA_OPII_SDK_BOOT_2026_11: pré-carrega o SDK quando o módulo é avaliado, não apenas em init().
+// Não cria acesso de mestre: GM continua exigindo confirmação de getRole().
+const SDK_URLS = [
+  'https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm',
+  'https://esm.sh/@owlbear-rodeo/sdk@3.1.0',
+];
+
+async function importarSdk(){
+  const erros=[];
+  for(const url of SDK_URLS){
+    try{
+      const modulo=await import(url);
+      if(!modulo?.default)throw Error('Módulo sem exportação padrão.');
+      return modulo.default;
+    }catch(erro){
+      erros.push(String(erro?.message||erro));
+    }
+  }
+  throw Error('Falha ao carregar SDK do Owlbear nos dois servidores: '+erros.join(' / '));
+}
+
+// Captura sucesso/erro como objeto para não gerar unhandledrejection antes de init().
+const iniciarImportacao=()=>importarSdk().then(valor=>({valor}),erro=>({erro}));
+let sdkImportacao=isEmbeddedContext()?iniciarImportacao():null;
+async function obterSdk(){
+  if(!sdkImportacao)sdkImportacao=iniciarImportacao();
+  const resultado=await sdkImportacao;
+  if(resultado.erro){sdkImportacao=null;throw resultado.erro;}
+  return resultado.valor;
+}
+
+// O callback é a fonte principal; a checagem de isReady cobre corridas entre
+// a consulta inicial e o registro do listener. Timeout não dá permissão.
+export function aguardarSdkPronto(obr,limiteMs=25000){
+  if(obr.isReady)return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    let finalizado=false,desinscrever=null;
+    const terminar=(erro)=>{
+      if(finalizado)return;
+      finalizado=true;
+      clearTimeout(timer);clearInterval(sondagem);
+      if(typeof desinscrever==='function')try{desinscrever();}catch{}
+      if(erro)reject(erro);else resolve();
+    };
+    const timer=setTimeout(()=>terminar(Error(
+      'O Owlbear não confirmou a inicialização do SDK após '+limiteMs/1000+' s. '+
+      'SDK isAvailable='+String(obr.isAvailable)+', isReady='+String(obr.isReady)+
+      ', document.readyState='+String(globalThis.document?.readyState||'indisponível')+'.'
+    )),limiteMs);
+    const sondagem=setInterval(()=>{
+      try{if(obr.isReady)terminar();}
+      catch(erro){terminar(erro);}
+    },250);
+    try{
+      desinscrever=obr.onReady(()=>terminar());
+      // Se onReady executar sincronamente, faça a limpeza após sua devolução.
+      if(finalizado&&typeof desinscrever==='function')desinscrever();
+      if(obr.isReady)terminar();
+    }catch(erro){terminar(erro);}
+  });
+}
+
 export const GM_NAMESPACE='br.com.fichaop2.comunidade/v0116';
 export const TOKEN_META=`${GM_NAMESPACE}/token`;
 export const INDEX_META=`${GM_NAMESPACE}/indice`;
@@ -161,23 +224,12 @@ export function createRoomBridge(){
   // que já foi identificado com segurança pelo próprio Owlbear.
   let obr;
   try{
-   // Brave ou filtros de rede podem bloquear um CDN. Não confundir falha de
-   // carregamento com permissão de jogador. Ambos os endpoints servem SDK 3.1.0.
-   let mod;
-   try{mod=await import('https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm');}
-   catch(primaryError){
-    try{mod=await import('https://esm.sh/@owlbear-rodeo/sdk@3.1.0');}
-    catch(secondaryError){throw Error('Não foi possível carregar o SDK do Owlbear nos dois servidores. Verifique bloqueio de scripts no Brave. '+String(primaryError?.message||primaryError)+' / '+String(secondaryError?.message||secondaryError));}
-   }
-   obr=mod.default;
+   // Reutiliza a importação iniciada ao carregar gm-bridge.js.
+    obr=await obterSdk();
    if(!obr?.isAvailable)throw Error('O SDK não confirmou que esta página está incorporada ao Owlbear Rodeo.');
-   if(!obr.isReady)await new Promise((resolve,reject)=>{
-    let done=false;
-    const timer=setTimeout(()=>{if(!done){done=true;reject(Error('O Owlbear não concluiu a inicialização da extensão.'));}},10000);
-    try{obr.onReady(()=>{if(!done){done=true;clearTimeout(timer);resolve();}});}
-    catch(err){done=true;clearTimeout(timer);reject(err);}
-   });
-   // Usa a consulta direta (não um papel inferido de URL/cookie/usuário).
+   await aguardarSdkPronto(obr);
+
+    // Usa a consulta direta (não um papel inferido de URL/cookie/usuário).
    await verifyRoleFromSdk(obr);
    state.obr=obr;
   }catch(err){

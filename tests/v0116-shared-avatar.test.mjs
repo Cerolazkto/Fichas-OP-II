@@ -42,5 +42,5 @@ test('Alterar foto ou recorte agenda atualização do compartilhamento sem reati
  assert.match(source,/avatarCrop=null;save\(\);queueSave\(\);render\(\)/);
  assert.match(source,/identity\.avatar='';current\(\)\.updatedAt=new Date\(\)\.toISOString\(\);save\(\);queueSave\(\)/);
  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
- assert.ok(html.includes('0.1.16-master-avatar-1'));
+ assert.ok(html.includes('0.1.16-sdk-boot-fix-1'));
 });
