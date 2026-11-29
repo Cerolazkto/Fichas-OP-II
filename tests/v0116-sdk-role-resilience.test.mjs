@@ -114,7 +114,7 @@ test('a publicação exige o módulo do Owlbear atualizado sem reaproveitar o ca
  const app=await readFile(new URL('../app.js',import.meta.url),'utf8');
  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
  const build=await readFile(new URL('../scripts/build.mjs',import.meta.url),'utf8');
- assert.ok(app.includes("./gm-bridge.js?v=0.1.16-master-role-fix-2"));
- assert.ok(html.includes('app.js?v=0.1.16-master-role-fix-2'));
+ assert.ok(app.includes("./gm-bridge.js?v=0.1.16-master-avatar-1"));
+ assert.ok(html.includes('app.js?v=0.1.16-master-avatar-1'));
  assert.ok(build.includes('(?:\\?'));
 });

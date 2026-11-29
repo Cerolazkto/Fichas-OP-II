@@ -26,13 +26,18 @@ test('v0.1.16: compartilhar ficha criptografa os dados, GM consulta, vincula tok
   assert.equal(player.state.embedded,true);
   assert.equal(player.state.role,'UNVERIFIED');
   await gm.init({getCharacter:()=>null});
-  const c={id:'jogador-1',identity:{name:'Gabriel',portrait:'data:image/png;base64,AAAA'},attributes:{fisico:6,mente:6,emocao:6},resources:{pvCurrent:12},skills:[],gear:[],notes:'Segredo do personagem'};
+  const c={id:'jogador-1',identity:{name:'Gabriel',portrait:'data:image/png;base64,AAAA',avatar:'data:image/webp;base64,Q1JPUEFETw=='},attributes:{fisico:6,mente:6,emocao:6},resources:{pvCurrent:12},skills:[],gear:[],notes:'Segredo do personagem'};
   await player.init({getCharacter:id=>id===c.id?c:null});await player.setSharing(c.id);
   // Transmissões do SDK são assíncronas entre conexões.
   for(let n=0;n<30&&gm.state.snapshots.size<1;n++)await new Promise(ok=>setTimeout(ok,25));
   assert.equal(gm.state.snapshots.size,1);
   assert.equal([...gm.state.snapshots.values()][0].character.notes,'Segredo do personagem');
-  assert.equal([...gm.state.snapshots.values()][0].character.identity.portrait,'data:image/png;base64,AAAA');
+  assert.equal([...gm.state.snapshots.values()][0].character.identity.portrait,'data:image/webp;base64,Q1JPUEFETw==');
+  // Trocar o recorte enquanto a ficha está compartilhada atualiza o ícone recebido.
+  c.identity.avatar='data:image/webp;base64,Tk9WTw==';
+  await player.publish();
+  for(let n=0;n<30&&[...gm.state.snapshots.values()][0]?.character.identity.portrait!==c.identity.avatar;n++)await new Promise(ok=>setTimeout(ok,25));
+  assert.equal([...gm.state.snapshots.values()][0].character.identity.portrait,c.identity.avatar);
   assert.ok(messages.some(m=>m.data.t==='part'));
   assert.ok(!messages.some(m=>JSON.stringify(m.data).includes('Segredo do personagem')));
   assert.deepEqual(gm.findSharedIndex().map(x=>x.name),['Gabriel']);

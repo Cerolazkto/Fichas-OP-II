@@ -115,3 +115,6 @@ Ajuda das perícias apenas no dado; indicação de regra fora das fitas; Diário
 ### Notas de regras — atributos e perícias (revisão 0.1.16)
 
 Os indicadores de ajuda `?` nos cabeçalhos ATRIBUTOS e PERÍCIAS agora concentram as regras de criação e progressão da mesa. Os textos explicativos duplicados foram removidos dos painéis de edição Vulcan. Nenhum cálculo ou regra foi alterado.
+
+## Correção preventiva do GitHub Pages (v0.1.16)
+O build verifica automaticamente os módulos locais importados, impedindo deploy com arquivos JS ausentes.

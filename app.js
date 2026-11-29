@@ -4,7 +4,7 @@ import {WEAPON_PROFICIENCIES,WEAPON_AMMO_TYPES,WEAPON_AMMO_CALIBRES,weaponAmmoCh
 import {VULCAN_VOCATIONS,VULCAN_ITEMS,VULCAN_ITEM_CATEGORIES,EQUIPMENT_CATALOG,EQUIPMENT_CATEGORIES,VULCAN_PROFILE_ABILITIES,VULCAN_TALENTS,VULCAN_LEVEL_MILESTONES,getVulcanItem,getEquipmentUseRule,getVulcanVocation,vocationPrerequisite,VULCAN_ITEM_EFFECTS,impetoCapacity} from './vulcan.js';
 import {PROTECTION_MODS,protectionCardDetails,canAddProtectionMod,applyProtectionMod,planProtectionPurchase,spendArmorPoint,correctArmorPoint,setProtectionEquipped,isProtectionEquipped,activeProtectionSummary,addWeaponMod,weaponModDescription,isBackpack,backpackSpace,backpackCapacityBonus,setBackpackEquipped,upgradeBackpack,createAmmoEntry,changeAmmo,changeCharges,addAmmoPack,addConsumablePot,prepareArrow,addCatalogEquipment,changeEquipmentUses} from './equipment.js';
 import {GM_STORAGE_KEY,FEAR_ELEMENTS,createGmSheet,normalizeGmCollection,normalizeGmSheet,gmElementList} from './gm-data.js';
-import {createRoomBridge,canAccessMasterPanel,canShowStandalonePreview} from './gm-bridge.js?v=0.1.16-master-role-fix-2';
+import {createRoomBridge,canAccessMasterPanel,canShowStandalonePreview} from './gm-bridge.js?v=0.1.16-master-avatar-1';
 import {renderGmScreen} from './gm-view.js';
 import {createNpcInventoryUI,addNpcCatalogItem,addNpcCustomItem,addNpcWeapon,addNpcAmmo,npcRocketAction} from './gm-inventory.js';
 import {FOLDER_LIMIT,FOLDER_COLORS,normalizeFolderCollection,createFolder,canUseFolderName,moveFolder,canMoveFolder,deleteFolderKeepingContents,folderPath,folderChoices,importFolderCollection} from './folders.js';
@@ -1097,7 +1097,7 @@ root.addEventListener('click',e=>{
   if(!avatarCrop)return;
   try{drawAvatarCrop();const canvas=document.getElementById('avatar-crop-canvas');const png=canvas.toDataURL('image/webp',.83);
     const char=characters.find(x=>x.id===avatarCrop.id);if(char){char.identity.avatar=png;char.updatedAt=new Date().toISOString();}
-    avatarCrop=null;save();render();toast('Miniatura quadrada salva!');}
+    avatarCrop=null;save();queueSave();render();toast('Miniatura quadrada salva!');}
   catch(err){console.error(err);toast('Não consegui salvar o recorte desta imagem.',true);}return;
  }
  if(action==='new'){const next=makeCharacter('Novo agente','vulcan');characters.unshift(next);currentId=next.id;activeTab='resumo';editingSheet=false;choiceDialog='';sheetSide='front';save();render();toast('Ficha criada!');}
@@ -1297,7 +1297,7 @@ document.getElementById('portrait-file').addEventListener('change',async e=>{
     url=small.toDataURL(format,.60);
   }
   if(url.length>290000)throw new Error('Não consegui compactar o retrato. Tente uma imagem menor.');
-  current().identity.portrait=url;current().identity.avatar='';current().updatedAt=new Date().toISOString();save();render();openAvatarCrop();toast('Retrato salvo. Escolha o enquadramento quadrado da miniatura.');
+  current().identity.portrait=url;current().identity.avatar='';current().updatedAt=new Date().toISOString();save();queueSave();render();openAvatarCrop();toast('Retrato salvo. Escolha o enquadramento quadrado da miniatura.');
  }catch(err){console.error(err);toast(err.message||'Falha ao adicionar retrato.',true);}finally{e.target.value='';}
 });
 importFile.addEventListener('change',async()=>{

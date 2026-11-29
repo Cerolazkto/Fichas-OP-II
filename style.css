@@ -816,7 +816,7 @@
 .gm-cards:has(.gm-player-card){grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr))}
 .gm-player-card{gap:15px;min-height:270px;border-top:2px solid #a4bfd5;background:linear-gradient(148deg,#1b2530,#12161e 78%)}
 .gm-player-card-head{display:flex;gap:14px;align-items:center;width:100%;min-width:0}
-.gm-player-picture{width:86px;height:104px;flex:none;border:1px solid #6f8191;background:linear-gradient(145deg,#263443,#11161e);overflow:hidden;display:flex;align-items:center;justify-content:center}
+.gm-player-picture{width:86px;height:86px;border-radius:7px;flex:none;border:1px solid #6f8191;background:linear-gradient(145deg,#263443,#11161e);overflow:hidden;display:flex;align-items:center;justify-content:center}
 .gm-player-picture img{width:100%;height:100%;object-fit:cover;display:block}
 .gm-player-monogram{font:600 39px Georgia,serif;color:#cad8e3}
 .gm-player-identity{min-width:0;display:flex;flex-direction:column;gap:6px}
@@ -833,12 +833,12 @@
 .gm-player-resource-pv>span{color:#f3aeb9}.gm-player-resource-pd>span{color:#a9d7f4}
 .gm-player-open{width:100%;margin-top:auto!important}
 .gm-player-detail-summary{display:flex;gap:18px;align-items:stretch;margin-bottom:20px}
-.gm-player-picture-detail{width:118px;height:142px}
+.gm-player-picture-detail{width:118px;height:118px}
 .gm-player-detail-main{display:flex;flex-direction:column;justify-content:space-between;gap:8px;flex:1;min-width:0}
 .gm-player-detail-main .gm-readonly-head{margin:0}
 .gm-attribute-block{display:flex;flex-direction:column;gap:9px;margin:10px 0 0}
 .gm-attribute-block h4{margin:0;font:600 17px Georgia,serif;color:#f2f3f7}
-@media(max-width:560px){.gm-player-detail-summary{flex-wrap:wrap}.gm-player-picture-detail{width:90px;height:110px}.gm-player-detail-main{min-width:190px}.gm-player-resources{gap:7px}.gm-player-resource{padding:10px}.gm-player-resource strong{font-size:24px}}
+@media(max-width:560px){.gm-player-detail-summary{flex-wrap:wrap}.gm-player-picture-detail{width:90px;height:90px}.gm-player-detail-main{min-width:190px}.gm-player-resources{gap:7px}.gm-player-resource{padding:10px}.gm-player-resource strong{font-size:24px}}
 
 /* v0.1.16 — Equipamentos utilitários: mochila, sem tema extra */
 .op-backpack-status,.op-backpack-purchase,.gm-inventory-capacity{border:1px solid var(--border, #55616a);border-radius:12px;padding:12px;display:block;line-height:1.6;}

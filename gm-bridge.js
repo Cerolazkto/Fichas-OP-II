@@ -28,13 +28,15 @@ const MAX_PART=6000,MAX_PARTS=100;
 const encoder=new TextEncoder(),decoder=new TextDecoder();
 const b64=bytes=>{let text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.slice(i,i+8192));return btoa(text);};
 const from64=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
-// O jogador autoriza o envio de uma MINIATURA da foto junto ao snapshot cifrado.
-// O retrato original pode ter centenas de KB; jamais transferi-lo inteiro.
+// O jogador autoriza o envio da miniatura quadrada que escolheu na ficha.
+// Se não houver enquadramento próprio, usamos uma cópia reduzida do retrato.
+// O arquivo original nunca é enviado; a imagem segue no snapshot cifrado.
 const SHARE_IMAGE_LIMIT=90000;
 const shareDataUrl=value=>typeof value==='string'&&value.length<320000&&/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(value);
 export async function createSharedPortrait(identity){
  const portrait=identity?.portrait||'',avatar=identity?.avatar||'';
- for(const source of [portrait,avatar]){
+ // A lista dos personagens usa avatar || portrait; o mestre deve ver o MESMO recorte.
+ for(const source of [avatar,portrait]){
   if(!shareDataUrl(source)&&!(typeof source==='string'&&source.length<2048&&/^https:\/\//i.test(source)))continue;
   // Em navegadores reduzimos a foto a 176 x 216 no máximo, com qualidade limitada.
   if(typeof Image!=='undefined'&&typeof document!=='undefined'){
@@ -88,7 +90,7 @@ export function createRoomBridge(){
  async function publish(){
   if(!state.obr||state.role!=='PLAYER'||!state.sharedCharacterId||!foreignGM)return;
   const c=state.publisher(state.sharedCharacterId),copy=exportVisibleCharacter(c);if(!copy)return;
-  copy.identity.portrait=await createSharedPortrait(c.identity); // Só miniatura; envio cifrado para o mestre.
+  copy.identity.portrait=await createSharedPortrait(c.identity); // Enquadramento do jogador primeiro; envio cifrado ao mestre.
   const aes=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
   const iv=crypto.getRandomValues(new Uint8Array(12));const encoded=encoder.encode(JSON.stringify(copy));
   const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},aes,encoded);
