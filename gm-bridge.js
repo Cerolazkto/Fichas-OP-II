@@ -66,6 +66,21 @@ export function createRoomBridge(){
  const embedded=isEmbeddedContext();
  const state={role:embedded?'UNVERIFIED':'STANDALONE',embedded,context:embedded?'EMBEDDED':'STANDALONE',ready:false,sdkAvailable:false,playerId:'',error:'',sharedCharacterId:'',snapshots:new Map(),people:[],obr:null,callback:()=>{},publisher:()=>null};
  let gmPrivate=null,gmKey=null,foreignGM=null,fragments=new Map();
+ let retryInProgress=null;
+ const validRole=role=>role==='GM'||role==='PLAYER';
+ function applyVerifiedRole(role){
+  if(!validRole(role))return false;
+  if(role!=='GM'&&state.role==='GM'){gmPrivate=null;gmKey=null;state.snapshots.clear();}
+  state.role=role;state.ready=true;state.sdkAvailable=true;state.error='';changed();return true;
+ }
+ function denyUnverified(error){
+  state.role='UNVERIFIED';state.ready=false;state.error=String(error?.message||error||'O Owlbear não confirmou o papel.');changed();
+ }
+ async function verifyRoleFromSdk(obr){
+  const role=await obr.player.getRole();
+  if(!applyVerifiedRole(role))throw Error('O Owlbear não retornou um papel GM/PLAYER válido.');
+  return role;
+ }
  const changed=()=>state.callback();
  const participants=async()=>state.obr?.party.getPlayers()||[];
  async function validatedPlayer(connectionId,role){const all=await participants();return all.find(p=>p.connectionId===connectionId&&(!role||p.role===role));}
@@ -144,23 +159,29 @@ export function createRoomBridge(){
   // que já foi identificado com segurança pelo próprio Owlbear.
   let obr;
   try{
-   const mod=await import('https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm');
+   // Brave ou filtros de rede podem bloquear um CDN. Não confundir falha de
+   // carregamento com permissão de jogador. Ambos os endpoints servem SDK 3.1.0.
+   let mod;
+   try{mod=await import('https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm');}
+   catch(primaryError){
+    try{mod=await import('https://esm.sh/@owlbear-rodeo/sdk@3.1.0');}
+    catch(secondaryError){throw Error('Não foi possível carregar o SDK do Owlbear nos dois servidores. Verifique bloqueio de scripts no Brave. '+String(primaryError?.message||primaryError)+' / '+String(secondaryError?.message||secondaryError));}
+   }
    obr=mod.default;
    if(!obr?.isAvailable)throw Error('O SDK não confirmou que esta página está incorporada ao Owlbear Rodeo.');
-   await new Promise((resolve,reject)=>{
+   if(!obr.isReady)await new Promise((resolve,reject)=>{
     let done=false;
     const timer=setTimeout(()=>{if(!done){done=true;reject(Error('O Owlbear não concluiu a inicialização da extensão.'));}},10000);
     try{obr.onReady(()=>{if(!done){done=true;clearTimeout(timer);resolve();}});}
     catch(err){done=true;clearTimeout(timer);reject(err);}
    });
-   const role=await obr.player.getRole();
-   if(role!=='GM'&&role!=='PLAYER')throw Error('O Owlbear não retornou um papel válido para este participante.');
-   state.obr=obr;state.sdkAvailable=true;state.role=role;state.ready=true;state.error='';
-   changed();
+   // Usa a consulta direta (não um papel inferido de URL/cookie/usuário).
+   await verifyRoleFromSdk(obr);
+   state.obr=obr;
   }catch(err){
-   state.role='UNVERIFIED';state.ready=false;state.error=String(err?.message||err);
+   denyUnverified(err);
    console.warn('A identificação pelo Owlbear falhou; acesso de mestre bloqueado.',err);
-   changed();return state;
+   return state;
   }
 
   // Recursos acessórios são isolados: se o PLAYER não tiver permissão para
@@ -173,13 +194,14 @@ export function createRoomBridge(){
   await optionalFeature('mudanças de papel',async()=>{
    if(typeof obr.player.onChange!=='function')return;
    obr.player.onChange(player=>{
-    if(player?.role!=='GM'&&player?.role!=='PLAYER'){
-     state.role='UNVERIFIED';state.ready=false;state.error='Não foi possível verificar o papel atualizado do jogador.';
-    }else{
-     state.role=player.role;state.ready=true;state.error='';
-     if(state.role!=='GM'){gmPrivate=null;gmKey=null;state.snapshots.clear();}
-    }
-    changed();
+    // Um evento parcial pode ocorrer enquanto o SDK atualiza a sessão.
+    // Nunca concluir que a conta perdeu a permissão por um campo ausente.
+    if(validRole(player?.role)){applyVerifiedRole(player.role);return;}
+    // Até a consulta real terminar, o painel é bloqueado (fail closed).
+    denyUnverified('Revalidando o papel junto ao Owlbear…');
+    verifyRoleFromSdk(obr).catch(err=>{
+     denyUnverified(err);console.warn('Não foi possível revalidar o papel após atualização.',err);
+    });
    });
   });
   await optionalFeature('transmissão de fichas',async()=>{
@@ -209,5 +231,20 @@ export function createRoomBridge(){
   changed();return state;
  }
 
- return {state,init,setSharing,publish,refreshRoster,findSharedIndex,linkToken,clearToken,getTokenLink,openTokenModal,requestShared:async()=>{if(state.role==='GM')await hello();},isGM:()=>state.role==='GM'};
+ async function retryValidation(){
+  if(!state.embedded)return state;
+  if(retryInProgress)return retryInProgress;
+  retryInProgress=(async()=>{
+   if(state.obr){
+    try{await verifyRoleFromSdk(state.obr);}
+    catch(err){denyUnverified(err);}
+   }else{
+    // A primeira tentativa falhou antes de registrar listeners: refazer init.
+    await init({onChange:state.callback,getCharacter:state.publisher});
+   }
+   return state;
+  })();
+  try{return await retryInProgress;}finally{retryInProgress=null;}
+ }
+ return {state,init,retryValidation,setSharing,publish,refreshRoster,findSharedIndex,linkToken,clearToken,getTokenLink,openTokenModal,requestShared:async()=>{if(state.role==='GM')await hello();},isGM:()=>state.role==='GM'};
 }

@@ -35,5 +35,5 @@ test('build verifica sintaxe antes de criar dist',async()=>{
 
 test('o HTML usa uma versão de app.js para evitar cache desatualizado',async()=>{
  const html=await readFile('index.html','utf8');
- assert.match(html,/app\.js\?v=0\.1\.16-sdk-role-fix-1/);
+ assert.match(html,/app\.js\?v=0\.1\.16-master-role-fix-2/);
 });

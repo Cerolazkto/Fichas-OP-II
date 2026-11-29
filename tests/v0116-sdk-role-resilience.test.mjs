@@ -12,11 +12,12 @@ const oldMock = globalThis.__mock_role_resilience;
 let counter = 0;
 async function inEmbeddedMock(role, {denyRole=false}={}) {
  let onPlayerChange;
+ let currentRole=role, roleUnavailable=denyRole;
  const bridgeMock = {
   isAvailable:true,
   onReady:cb=>cb(),
   player: {
-   getRole:async()=>{if(denyRole)throw Error('papel indisponível');return role;},
+   getRole:async()=>{if(roleUnavailable)throw Error('papel indisponível');return currentRole;},
    getId:async()=>{throw Error('id indisponível');},
    onChange:cb=>{onPlayerChange=cb;},
    setMetadata:async()=>{throw Error('metadados bloqueados');},
@@ -35,7 +36,7 @@ async function inEmbeddedMock(role, {denyRole=false}={}) {
  const mod=await import('data:text/javascript;base64,'+Buffer.from(source+`\n//${mockKey}`).toString('base64'));
  const bridge=mod.createRoomBridge();
  await bridge.init({getCharacter:()=>null,onChange:()=>{}});
- return {bridge,notifyRole:next=>onPlayerChange?.({role:next})};
+ return {bridge,notifyRole:next=>onPlayerChange?.({role:next}),notifyPartial:()=>onPlayerChange?.({name:'Mestre'}),setCurrentRole:next=>{currentRole=next;},setRoleFailure:value=>{roleUnavailable=value;}};
 }
 async function withIsolatedTest(cb){
  console.warn=()=>{};
@@ -77,11 +78,43 @@ test('mudança de papel vinda do SDK revoga a permissão de GM',()=>withIsolated
  assert.equal(bridge.isGM(),false);
 }));
 
+test('evento parcial revalida GM com consulta ao SDK, sem liberar PLAYER',()=>withIsolatedTest(async()=>{
+ const {bridge,notifyPartial,setCurrentRole}=await inEmbeddedMock('GM');
+ assert.equal(bridge.isGM(),true);
+ notifyPartial();
+ assert.equal(bridge.isGM(),false,'O papel é bloqueado enquanto a revalidação acontece');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(bridge.state.role,'GM','Consulta direta do SDK restaura o GM');
+ setCurrentRole('PLAYER');notifyPartial();
+ assert.equal(bridge.isGM(),false);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(bridge.state.role,'PLAYER');
+ assert.equal(bridge.isGM(),false);
+}));
+test('sem confirmação do SDK o GM permanece bloqueado',()=>withIsolatedTest(async()=>{
+ const {bridge,notifyPartial,setRoleFailure}=await inEmbeddedMock('GM');
+ setRoleFailure(true);notifyPartial();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(bridge.state.role,'UNVERIFIED');
+ assert.equal(bridge.state.ready,false);
+ assert.equal(bridge.isGM(),false);
+ setRoleFailure(false);
+ await bridge.retryValidation();
+ assert.equal(bridge.state.role,'GM');
+}));
+test('se a primeira identificação falhar, Reconectar inicia de novo sem conceder acesso por URL',()=>withIsolatedTest(async()=>{
+ const {bridge,setRoleFailure}=await inEmbeddedMock('GM',{denyRole:true});
+ assert.equal(bridge.isGM(),false);
+ setRoleFailure(false);
+ await bridge.retryValidation();
+ assert.equal(bridge.state.role,'GM');
+}));
+
 test('a publicação exige o módulo do Owlbear atualizado sem reaproveitar o cache antigo',async()=>{
  const app=await readFile(new URL('../app.js',import.meta.url),'utf8');
  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
  const build=await readFile(new URL('../scripts/build.mjs',import.meta.url),'utf8');
- assert.ok(app.includes("./gm-bridge.js?v=0.1.16-sdk-role-fix-1"));
- assert.ok(html.includes('app.js?v=0.1.16-sdk-role-fix-1'));
+ assert.ok(app.includes("./gm-bridge.js?v=0.1.16-master-role-fix-2"));
+ assert.ok(html.includes('app.js?v=0.1.16-master-role-fix-2'));
  assert.ok(build.includes('(?:\\?'));
 });
