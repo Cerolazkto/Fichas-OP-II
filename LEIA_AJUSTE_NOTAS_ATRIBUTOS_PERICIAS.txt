@@ -1,0 +1,20 @@
+FICHA OP II v0.1.16 — AJUSTE DAS NOTAS DE ATRIBUTOS E PERÍCIAS
+
+O QUE MUDOU
+1. No ? de ATRIBUTOS, a nota agora explica os d6 iniciais, os 2 pontos para distribuir, a redução de d6 para d4 para ganhar 1 ponto e os aumentos nos níveis 4, 7 e 10.
+2. No ? de PERÍCIAS, a nota agora explica os pontos de treinamento do nível 1 (4 + valor máximo do dado de Mente), os +6 pontos nos níveis 3, 6 e 9, o início em d4, o limite inicial d8 e a rolagem com dois dados (perícia + atributo).
+3. Os textos explicativos antigos foram removidos dos painéis de edição para evitar duplicação. As regras e cálculos permanecem iguais.
+
+TESTES
+- 191 testes automatizados aprovados.
+- Build estático concluído.
+
+PARA TESTAR NO WINDOWS
+npm.cmd test
+npm.cmd run build
+npm.cmd run dev
+
+Faça backup JSON antes de atualizar. Copie os arquivos para a pasta do projeto sem apagar .git. Não faça push até aprovar esta prévia.
+
+MANIFESTO
+A descrição permanece exatamente: Fichas editáveis para Ordem II. Projeto não oficial.

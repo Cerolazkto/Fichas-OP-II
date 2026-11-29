@@ -1,0 +1,17 @@
+CORREÇÃO DE PUBLICAÇÃO GITHUB PAGES — FICHA OP II v0.1.15
+
+O push já foi confirmado no log com o commit 3dffbe3, mas isso não garante o deploy.
+O pacote da v0.1.15 substituiu uma correção antiga do workflow; este ZIP restaura a separação entre build e deploy.
+
+1. Extraia o ZIP e copie APENAS a pasta .github para a raiz do repositório Fichas-OP-II.
+2. No terminal do VS Code, dentro do repositório:
+   git status
+   git add .github/workflows/deploy-pages.yml
+   git commit -m "fix: restaurar publicacao da v0.1.15 no GitHub Pages"
+   git push origin main
+3. No GitHub, acesse Actions > Publicar Ficha OP II no GitHub Pages; confira se a execução nova está VERDE.
+4. Em Settings > Pages, Source deve ser GitHub Actions.
+5. Abra https://cerolazkto.github.io/Fichas-OP-II/manifest.json e verifique a versão 0.1.15.
+6. Se manifesto estiver 0.1.15 mas Owlbear estiver antigo, feche e reabra a extensão, reinicie a aba e force Ctrl+Shift+R.
+
+Não apague a pasta .git, não mexa no armazenamento local, não remova fichas e não execute git add -A para esta correção.
