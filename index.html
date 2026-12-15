@@ -1,6 +1,14 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="theme-color" content="#13191e"/><title>Arquivo de Agentes — Ficha OP II (comunidade) v0.1.16</title>
+<script>
+// O Owlbear envia OBR_READY uma única vez, quando o iframe termina de carregar.
+// O SDK é importado depois (CDN), então pode perder essa mensagem e nunca ficar
+// pronto. Guardamos o OBR_READY vindo da janela pai para repassá-lo ao SDK.
+window.addEventListener('message',event=>{
+ if(event.source===window.parent&&event.data&&event.data.id==='OBR_READY'&&!window.__op2ObrReady)window.__op2ObrReady={data:event.data,origin:event.origin};
+});
+</script>
 <link rel="icon" href="./icon.svg" type="image/svg+xml"/><link rel="stylesheet" href="./style.css"/></head>
 <body><div id="app"><div class="boot">Abrindo fichas…</div></div><input id="import-file" type="file" accept=".json,application/json" hidden/>
 <input id="gm-portrait-file" type="file" accept="image/jpeg,image/png,image/webp" hidden/>
