@@ -63,6 +63,15 @@ export async function createSharedPortrait(identity){
  }
  return '';
 }
+// O Owlbear manda OBR_READY só uma vez, no carregamento do iframe. Como o SDK
+// chega depois (import dinâmico), ele pode perder essa mensagem e esperar para
+// sempre. O index.html guarda o OBR_READY original; aqui ele é repassado ao SDK.
+export function replayCapturedReady(obr,win=globalThis.window){
+ const captured=win?.__op2ObrReady;
+ if(!obr||obr.isReady||!captured?.data||typeof win.dispatchEvent!=='function'||typeof MessageEvent!=='function')return false;
+ win.dispatchEvent(new MessageEvent('message',{data:captured.data,origin:captured.origin}));
+ return Boolean(obr.isReady);
+}
 export function packetParts(cipher,id,iv,wrapped){const count=Math.ceil(cipher.length/MAX_PART);if(count<1||count>MAX_PARTS)throw Error('Ficha excede o limite de transmissão (aprox. 450 KB).');return Array.from({length:count},(_,i)=>({t:'part',id,i,n:count,data:cipher.slice(i*MAX_PART,(i+1)*MAX_PART),iv:i===0?iv:'',key:i===0?wrapped:''}));}
 export function createRoomBridge(){
  const embedded=isEmbeddedContext();
@@ -171,6 +180,7 @@ export function createRoomBridge(){
    }
    obr=mod.default;
    if(!obr?.isAvailable)throw Error('O SDK não confirmou que esta página está incorporada ao Owlbear Rodeo.');
+   replayCapturedReady(obr);
    if(!obr.isReady)await new Promise((resolve,reject)=>{
     let done=false;
     const timer=setTimeout(()=>{if(!done){done=true;reject(Error('O Owlbear não concluiu a inicialização da extensão.'));}},10000);
