@@ -1,6 +1,6 @@
 /** Regras da mesa: extensões de inventário consolidadas até a v0.1.15. */
 import {weaponStats,canAddWeaponMod,WEAPON_MODS,ammoPack,AMMO_MODS} from './weapons.js';
-import {getEquipmentUseRule,getVulcanItem,PROTECTION_ITEMS} from './vulcan.js';
+import {getEquipmentUseRule,getVulcanItem,PROTECTION_ITEMS,esotericElement} from './vulcan.js';
 /** Equipamentos utilitários com efeitos mensuráveis no inventário (Vulcan v6, pág. 52). */
 export function isBackpack(item){
  if(!item)return false;
@@ -213,7 +213,9 @@ export function addCatalogEquipment(gearList,item,newId,options={}){
   gearList.push(gear);return gear;
  }
  const usage=getEquipmentUseRule(item);
- const existing=gearList.find(g=>g.sourceId===item.id&&!g.protectionSlot&&(!usage||usage.uses===1));
+ // Elementos diferentes nunca se agrupam no mesmo registro.
+ const element=item.elemental?esotericElement(options.element):'';
+ const existing=gearList.find(g=>g.sourceId===item.id&&(!element||g.modifications?.elemento===element)&&!g.protectionSlot&&(!usage||usage.uses===1));
  if(existing&&usage?.uses===1){
    existing.quantity+=1;
    existing.consumable=existing.consumable||{remaining:0,total:0};
@@ -221,10 +223,10 @@ export function addCatalogEquipment(gearList,item,newId,options={}){
    return existing;
  }
  if(existing){existing.quantity+=1;return existing;}
- const gear={id:newId,name:item.name,quantity:1,
+ const gear={id:newId,name:element?`${item.name} (${element})`:item.name,quantity:1,
    notes:item.origin==='mesa'?`${item.description} Regra: ${item.effect}`:'',
    sourceId:item.id,category:item.category,cost:item.cost,load:item.load,
-   protectionSlot:item.slot||'',equipped:false,modifications:{},consumable:usage?{remaining:usage.uses,total:usage.uses}:null};
+   protectionSlot:item.slot||'',equipped:false,modifications:element?{elemento:element}:{},consumable:usage?{remaining:usage.uses,total:usage.uses}:null};
  gear.armorPoints=ensureArmorPoints(gear);
  gearList.push(gear);
  return gear;

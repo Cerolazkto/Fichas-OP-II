@@ -11,8 +11,8 @@ const equipment=await readFile(new URL('../equipment.js',import.meta.url),'utf8'
 test('preserva catálogo base e expande proteções aprovadas na v0.1.14',()=>{
  assert.equal(VULCAN_ITEMS.length,73);
  assert.equal(PROTECTION_ITEMS.length,8);
- assert.equal(EQUIPMENT_CATALOG.length,81);
- assert.equal(new Set(EQUIPMENT_CATALOG.map(i=>i.id)).size,81);
+ assert.equal(EQUIPMENT_CATALOG.length,86);
+ assert.equal(new Set(EQUIPMENT_CATALOG.map(i=>i.id)).size,86);
  assert.ok(EQUIPMENT_CATEGORIES.includes('Proteções'));
  assert.ok(PROTECTION_ITEMS.some(i=>i.name==='Traje Hazmat'&&i.cost===4&&i.load===2));
  assert.ok(PROTECTION_ITEMS.some(i=>i.name==='Máscara de Gás'&&i.cost===2&&i.load===.5));
