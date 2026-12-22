@@ -19,6 +19,9 @@ export const VULCAN_VOCATIONS=Object.freeze([
  voc('adestrador','Adestrador','sobrevivencia','','Parceiro animal','Você possui um parceiro animal que fornece +d6 em um teste a sua escolha (com aprovação do mestre). Porém, se o dado do seu parceiro animal rolar 1, ele terá se machucado e não poderá mais ajudá-lo pelo resto da cena.','Aprimoramento não informado pela mesa.',0),
  voc('farmaceutico','Farmacêutico','medicina','','Arsenal Medicinal','Você possui uma pequena bolsa contendo remédios que você pegou da farmácia de onde trabalha. Para usar um item, escolha um alvo e gaste uma ação. Cada item é de uso único.\n• Adrenalina: o alvo recebe um aumento de passo em Físico por uma cena.\n• Nebacetin: o alvo recupera 2d4 PV (outro ser precisa ficar parado nesta rodada).\n• Antidepressivo: o alvo recupera 2d4 PD (outro ser precisa ficar parado nesta rodada).','Aprimoramento não informado pela mesa.',0),
  voc('sobrevivente','Sobrevivente','vigor','','Instinto de Sobrevivência','Se você estiver com metade ou menos dos seus PV máximos, recebe um aumento de passo em todos os testes.','Aprimoramento não informado pela mesa.',0),
+ // Possuído e Traumatizado — vocações de risco da mesa (21/12/2026): debuff forte em troca de um buff grande.
+ voc('possuido','Possuído','ocultismo','','Domínio','Uma entidade divide o corpo com você. Ao fazer um teste, você pode deixá-la ajudar e receber um aumento de passo nesse teste, sem gastar PD. Cada ajuda preenche um espaço da barra de Domínio, que tem cinco espaços.\nQuando a barra enche, a entidade assume: o mestre controla seu personagem por uma rodada e, depois disso, a barra volta a zero.','A barra de Domínio passa a ter sete espaços. Além disso, você pode preencher dois espaços de uma vez para receber dois aumentos de passo no mesmo teste.',0),
+ voc('traumatizado','Traumatizado','disciplina','','No Limite','Você começa com um trauma permanente, que não pode ser curado, e seus PD máximos diminuem em 4.\nEm compensação, enquanto estiver com metade ou menos dos seus PD máximos, recebe um aumento de passo em todos os testes.','Uma vez por cena, você passa automaticamente em um teste de trauma. O trauma permanente e a redução de 4 PD máximos continuam.',0),
  voc('herdeiro','Herdeiro','aptidao','Burocracia','Herança','Seu Nível de Riqueza aumenta em 1.','Aprimoramento não informado pela mesa.',0),
  voc('artista','Artista','aptidao','Artes','Magnum Opus','Pode gastar 2 PD (+2 PD para cada uso na campanha) para definir que alguém reconhece sua obra; recebe um passo em testes de Emoção contra essa pessoa.','Seu NR aumenta em 1 para cada dois passos de Aptidão (Artes) acima de d4 (em d8 e d12).',18),
  voc('atleta','Atleta','atletismo','','O de Hoje Tá Pago','Pode realizar manobras com Atletismo; seus Dados de Fôlego aumentam um passo em perseguições.','Aprimoramento ainda sem descrição (WIP).',18),
@@ -115,6 +118,18 @@ export const EQUIPMENT_CATEGORIES=Object.freeze([...new Set(EQUIPMENT_CATALOG.ma
 export const VULCAN_LEVEL_MILESTONES=Object.freeze({1:'Características iniciais',2:'Patamar Veterano',3:'Grau de treinamento',4:'Aumento de atributo',5:'Patamar Elite',6:'Grau de treinamento',7:'Aumento de atributo',8:'Patamar Lenda',9:'Grau de treinamento',10:'Aumento de atributo'});
 export function getVulcanVocation(id){return VULCAN_VOCATIONS.find(o=>o.id===id);}
 export function impetoCapacity(character){return character?.ruleset==='vulcan'?(Number(character?.level)>=3?7:5):3;}
+// Traumas duradouros da tabela de traumas do playtest (resultados 5 a 14), sem o Colapso Total.
+export const PERMANENT_TRAUMAS=Object.freeze([
+ {id:'estresse',name:'Transtorno de Estresse Pós-Traumático',description:'Sempre que sofre dano emocional, aumenta esse dano em +1.',pdMax:0},
+ {id:'degradacao',name:'Degradação Cognitiva',description:'Sofre –1 em Mente.',pdMax:0},
+ {id:'macula',name:'Mácula Psíquica',description:'Sofre –1 em Emoção.',pdMax:0},
+ {id:'chaga',name:'Chaga da Alma',description:'Perde 2 PD (já descontados dos PD máximos).',pdMax:-2},
+ {id:'retracao',name:'Retração Defensiva',description:'Sofre –2 em Persuasão e Intuição.',pdMax:0}
+]);
+const hasVocation=(character,id)=>character?.ruleset==='vulcan'&&character?.occupation===id;
+export function getPermanentTrauma(character){return hasVocation(character,'traumatizado')?PERMANENT_TRAUMAS.find(t=>t.id===character.vocationTrauma)||null:null;}
+export function vocationPdModifier(character){return hasVocation(character,'traumatizado')?-4+(getPermanentTrauma(character)?.pdMax||0):0;}
+export function dominioCapacity(character){return hasVocation(character,'possuido')?(character.vulcanUpgrades?.includes('vocacao')?7:5):0;}
 // v0.1.15 (rascunho): usos explicitamente identificados nas descrições do catálogo.
 // Não criar cargas artificiais para equipamentos reutilizáveis.
 const USE_RULES_BY_NAME=Object.freeze({

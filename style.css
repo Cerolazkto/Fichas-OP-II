@@ -953,3 +953,8 @@
 
 /* Falha de identificação do Owlbear: mensagem informativa, sem liberar prévia administrativa. */
 .access-warning{display:inline-flex;align-items:center;border:1px solid #a86d36;background:#382719;color:#ffd29a;border-radius:8px;padding:7px 10px;font-size:11px;font-weight:700;line-height:1.25;max-width:210px}
+/* Vocações de risco: Possuído (Domínio) e Traumatizado (trauma permanente). */
+.app-shell .op-dominio-control button.active{background:#b3262e;border-color:#e0565d}
+.op-vocation-alert{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px;border:1px solid #e0565d;border-radius:4px;background:rgba(179,38,46,.2);color:#f6dcdc;font-size:12px}
+.op-vocation-state{padding:6px 8px;border:1px solid rgba(var(--profile-rgb),.4);border-radius:4px;color:#c5ccd0;font-size:12px}
+.op-vocation-state.is-active{border-color:var(--profile);background:rgba(var(--profile-rgb),.22);color:#fff;font-weight:700}
