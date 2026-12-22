@@ -1,4 +1,4 @@
-import {VULCAN_VOCATIONS,VULCAN_TALENTS,VULCAN_PROFILE_ABILITIES,VULCAN_LEVEL_MILESTONES,getVulcanItem,getEquipmentUseRule} from './vulcan.js';
+import {VULCAN_VOCATIONS,VULCAN_TALENTS,VULCAN_PROFILE_ABILITIES,VULCAN_LEVEL_MILESTONES,getVulcanItem,getEquipmentUseRule,PERMANENT_TRAUMAS,vocationPdModifier,dominioCapacity} from './vulcan.js';
 import {reconcileEquippedProtections,activeProtectionSummary,backpackCapacityBonus,inventoryUsedSlots,reconcileBackpacks} from './equipment.js';
 /** Ficha OP II — modelo de dados local; não oficial.
  * Referência: "ORDEM PARANORMAL II — TEORIAS E HOMEBREW'S", Static, Ojimo, Portill & Vescose.
@@ -112,9 +112,9 @@ export function makeCharacter(name='Novo agente',ruleset='vulcan') {
   const now=new Date().toISOString();
   return {id:makeId(),schema:2,ruleset:ruleset==='static'?'static':'vulcan',createdAt:now,updatedAt:now,
     identity:{name,player:'',concept:'',age:'',appearance:'',portrait:'',avatar:''},
-    level:1,nex:'0%',occupation:'',profile:'',vocationAnimalName:'',vocationSkillChoice:'',retiredVocation:'',folder:'',
+    level:1,nex:'0%',occupation:'',profile:'',vocationAnimalName:'',vocationSkillChoice:'',vocationTrauma:'',retiredVocation:'',folder:'',
     attributes:{fisico:6,emocao:6,mente:6},
-    resources:{pvExtra:0,pdExtra:0,pvCurrent:10,pdCurrent:10,impeto:0,analise:0},
+    resources:{pvExtra:0,pdExtra:0,pvCurrent:10,pdCurrent:10,impeto:0,analise:0,dominio:0},
     skills:defaultSkills(),archivedSkills:[],spentSkillAbility:0,chosenAbilities:[],vulcanTalents:[],vulcanUpgrades:[],customAbilities:[],gear:[],
     economy:{wealthLevel:1,pcCurrent:5,slotsBonus:0,proficiencies:'Armas simples'},relations:'',relationEntries:[],
     resourcesPreset:'',notes:'',history:'',conditions:''};
@@ -131,7 +131,7 @@ export function derive(c) {
   const isVulcan=c?.ruleset==='vulcan';
   const occ=c?.occupation||'';
   const pvOccupation=!isVulcan&&occ==='desgarrado'?level:0;
-  const pdOccupation=!isVulcan&&occ==='universitario'?level:0;
+  const pdOccupation=!isVulcan&&occ==='universitario'?level:vocationPdModifier(c);
   const attrBudget=isVulcan?(2+(level>=4?1:0)+(level>=7?1:0)+(level>=10?1:0)):
     (1+(level>=2?1:0)+(level>=5?1:0)+(level>=8?1:0));
   const attrSpent=[fisico,emocao,mente].reduce((sum,die)=>sum+(ATTR_DICE.indexOf(die)-ATTR_DICE.indexOf(6)),0);
@@ -153,7 +153,7 @@ export function derive(c) {
   const chosenTalents=(c?.vulcanTalents||[]).filter(id=>VULCAN_TALENTS.some(t=>t.id===id)).length;
   const upgrades=(c?.vulcanUpgrades||[]).length;
   return {level,pool,pvExtra,pdExtra,unassigned:pool-pvExtra-pdExtra,pvMax:fisico+atletismo+pvExtra+pvOccupation,
-    pdMax:emocao+disciplina+pdExtra+pdOccupation,pvOccupation,pdOccupation,isVulcan,patamar,wealthSuggested,wealthLevel,pcCurrent,
+    pdMax:Math.max(0,emocao+disciplina+pdExtra+pdOccupation),pvOccupation,pdOccupation,isVulcan,patamar,wealthSuggested,wealthLevel,pcCurrent,
     inventoryCapacity,usedSlots,backpackBonus,overloaded:usedSlots>inventoryCapacity,activeProtection,
     attrBudget,attrSpent,attrLeft:attrBudget-attrSpent,skillBudget,spentOnSkills,spentAbility,
     skillLeft:skillBudget-spentOnSkills-spentAbility,levelSlots,chosenTalents,upgrades};
@@ -238,6 +238,8 @@ export function normalizeCharacter(source) {
     c.relations='';
   }
   c.vocationSkillChoice=string(source.vocationSkillChoice,35);
+  c.vocationTrauma=PERMANENT_TRAUMAS.some(t=>t.id===source.vocationTrauma)?source.vocationTrauma:'';
+  c.resources.dominio=clampInt(source.resources?.dominio,0,dominioCapacity(c),0);
   c.resourcesPreset=string(source.resourcesPreset,30);
 
   for(const k of ['notes','history','conditions'])if(k!=='notes'||!c.notes)c[k]=string(source[k],15000);
