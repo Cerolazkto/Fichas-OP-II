@@ -1,13 +1,14 @@
 import {STORAGE_KEY,DICE,ATTR_DICE,OCCUPATIONS,PROFILES,LEVEL_ABILITIES,LEVEL_MILESTONES,
   makeCharacter,normalizeCharacter,derive,makeExport,parseCollection,makeId,starsText,clampInt,skillLabel,rollSkillTest} from './core.js';
 import {WEAPON_PROFICIENCIES,WEAPON_AMMO_TYPES,WEAPON_AMMO_CALIBRES,weaponAmmoChoices,ROCKET_RULES,WEAPON_FAMILIES,WEAPON_DAMAGE_TYPES,WEAPON_MODS,canAddWeaponMod,configureWeapon,weaponStats,ammoPack} from './weapons.js';
-import {VULCAN_VOCATIONS,VULCAN_ITEMS,VULCAN_ITEM_CATEGORIES,EQUIPMENT_CATALOG,EQUIPMENT_CATEGORIES,VULCAN_PROFILE_ABILITIES,VULCAN_TALENTS,VULCAN_LEVEL_MILESTONES,getVulcanItem,getEquipmentUseRule,getVulcanVocation,vocationPrerequisite,VULCAN_ITEM_EFFECTS,impetoCapacity,dominioCapacity,PERMANENT_TRAUMAS,getPermanentTrauma} from './vulcan.js';
+import {VULCAN_VOCATIONS,VULCAN_ITEMS,VULCAN_ITEM_CATEGORIES,EQUIPMENT_CATALOG,EQUIPMENT_CATEGORIES,VULCAN_PROFILE_ABILITIES,VULCAN_TALENTS,VULCAN_LEVEL_MILESTONES,getVulcanItem,getEquipmentUseRule,getVulcanVocation,vocationPrerequisite,VULCAN_ITEM_EFFECTS,impetoCapacity} from './vulcan.js';
 import {PROTECTION_MODS,protectionCardDetails,canAddProtectionMod,applyProtectionMod,planProtectionPurchase,spendArmorPoint,correctArmorPoint,setProtectionEquipped,isProtectionEquipped,activeProtectionSummary,addWeaponMod,weaponModDescription,isBackpack,backpackSpace,backpackCapacityBonus,setBackpackEquipped,upgradeBackpack,createAmmoEntry,changeAmmo,changeCharges,addAmmoPack,addConsumablePot,prepareArrow,addCatalogEquipment,changeEquipmentUses} from './equipment.js';
 import {GM_STORAGE_KEY,FEAR_ELEMENTS,createGmSheet,normalizeGmCollection,normalizeGmSheet,gmElementList} from './gm-data.js';
 import {createRoomBridge,canAccessMasterPanel,canShowStandalonePreview} from './gm-bridge.js?v=0.1.16-master-avatar-1';
 import {renderGmScreen} from './gm-view.js';
 import {createNpcInventoryUI,addNpcCatalogItem,addNpcCustomItem,addNpcWeapon,addNpcAmmo,npcRocketAction} from './gm-inventory.js';
 import {FOLDER_LIMIT,FOLDER_COLORS,normalizeFolderCollection,createFolder,canUseFolderName,moveFolder,canMoveFolder,deleteFolderKeepingContents,folderPath,folderChoices,importFolderCollection} from './folders.js';
+import {dominioCapacity,PERMANENT_TRAUMAS,getPermanentTrauma} from './vulcan.js';
 
 const root=document.getElementById('app');
 // A prévia local só pode existir fora de qualquer iframe/sala do Owlbear; em contexto incorporado, falha de SDK bloqueia acesso.
