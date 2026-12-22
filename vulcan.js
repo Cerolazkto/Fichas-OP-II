@@ -103,7 +103,16 @@ export const TABLE_CONSUMABLES=Object.freeze([
  {id:'mesa_pote_oleo',name:'Pote de Óleo',category:'Consumíveis',cost:1,load:.5,origin:'mesa',charges:4,description:'Quatro aplicações de óleo para preparar Flechas Flamejantes.',effect:'Consome uma aplicação por flecha.'},
  {id:'mesa_pote_veneno',name:'Pote de Veneno',category:'Consumíveis',cost:2,load:.5,origin:'mesa',charges:4,description:'Quatro aplicações para Flechas Venenosas; futuramente armas brancas de Corte ou Perfuração.',effect:'Vigor DT 10 ao acertar: falha Enjoado e 1d10 químico/rodada por 4 rodadas; sucesso sem condição, metade de 1d10 químico/rodada por 2 rodadas.'}
 ]);
-export const EQUIPMENT_CATALOG=Object.freeze([...VULCAN_ITEMS.filter(i=>!['Máscara de Gás','Traje Hazmat'].includes(i.name)),...PROTECTION_ITEMS,...TABLE_CONSUMABLES]);
+// Itens da mesa convertidos de Ordem 1. `elemental`: o jogador escolhe o elemento ao adquirir (Medo não é opção).
+export const ESOTERIC_ELEMENTS=Object.freeze(['Sangue','Morte','Conhecimento','Energia']);
+export const ESOTERIC_ITEMS=Object.freeze([
+ {id:'mesa_catalisador_ampliador',name:'Ampliador',category:'Esotéricos',cost:1,load:.5,origin:'mesa',elemental:true,description:'Catalisador ritualístico: componente alterado por exposição paranormal, ligado a um elemento.',effect:'O alcance do ritual aumenta de curto para longo ou a área de efeito dobra. Precisa estar empunhado; só um catalisador por ritual; é consumido ao usar. Não pode ser improvisado, mas pode ser fabricado.'},
+ {id:'mesa_catalisador_perturbador',name:'Perturbador',category:'Esotéricos',cost:2,load:.5,origin:'mesa',elemental:true,description:'Catalisador ritualístico: componente alterado por exposição paranormal, ligado a um elemento.',effect:'A DT para resistir ao ritual aumenta em +3. Precisa estar empunhado; só um catalisador por ritual; é consumido ao usar. Não pode ser improvisado, mas pode ser fabricado.'},
+ {id:'mesa_catalisador_potencializador',name:'Potencializador',category:'Esotéricos',cost:2,load:.5,origin:'mesa',elemental:true,description:'Catalisador ritualístico: componente alterado por exposição paranormal, ligado a um elemento.',effect:'O dano do ritual aumenta em um dado do mesmo tipo. Precisa estar empunhado; só um catalisador por ritual; é consumido ao usar. Não pode ser improvisado, mas pode ser fabricado.'},
+ {id:'mesa_catalisador_prolongador',name:'Prolongador',category:'Esotéricos',cost:1,load:.5,origin:'mesa',elemental:true,description:'Catalisador ritualístico: componente alterado por exposição paranormal, ligado a um elemento.',effect:'A duração do ritual dobra. Não funciona para rituais instantâneos ou sustentados. Precisa estar empunhado; só um catalisador por ritual; é consumido ao usar. Não pode ser improvisado, mas pode ser fabricado.'},
+ {id:'mesa_componentes_ritualisticos',name:'Componentes Ritualísticos',category:'Esotéricos',cost:1,load:1,origin:'mesa',elemental:true,description:'Pacote com 20 componentes de um elemento, usados para conjurar rituais.',effect:'Cada ritual consome 5 componentes.'}
+]);
+export const EQUIPMENT_CATALOG=Object.freeze([...VULCAN_ITEMS.filter(i=>!['Máscara de Gás','Traje Hazmat'].includes(i.name)),...PROTECTION_ITEMS,...TABLE_CONSUMABLES,...ESOTERIC_ITEMS]);
 export const EQUIPMENT_CATEGORIES=Object.freeze([...new Set(EQUIPMENT_CATALOG.map(i=>i.category))]);
 
 export const VULCAN_LEVEL_MILESTONES=Object.freeze({1:'Características iniciais',2:'Patamar Veterano',3:'Grau de treinamento',4:'Aumento de atributo',5:'Patamar Elite',6:'Grau de treinamento',7:'Aumento de atributo',8:'Patamar Lenda',9:'Grau de treinamento',10:'Aumento de atributo'});
@@ -132,6 +141,12 @@ const USE_RULES_BY_NAME=Object.freeze({
  'Maço de Cigarro':{uses:20,label:'cigarros'},
  'Pote de Óleo':{uses:4,label:'aplicações'},
  'Pote de Veneno':{uses:4,label:'aplicações'},
+ // perUse: quantas unidades cada uso gasta (padrão 1).
+ 'Componentes Ritualísticos':{uses:20,label:'componentes',perUse:5},
+ 'Ampliador':{uses:1,label:'unidades'},
+ 'Perturbador':{uses:1,label:'unidades'},
+ 'Potencializador':{uses:1,label:'unidades'},
+ 'Prolongador':{uses:1,label:'unidades'},
  'Cafeína':{uses:1,label:'unidades'},
  'Gazua':{uses:1,label:'unidades'},
  'Refeição Nutritiva':{uses:1,label:'unidades'},
@@ -154,6 +169,8 @@ const USE_RULES_BY_NAME=Object.freeze({
 });
 export const EQUIPMENT_USE_RULES=Object.freeze(Object.fromEntries(EQUIPMENT_CATALOG.filter(i=>USE_RULES_BY_NAME[i.name]).map(i=>[i.id,USE_RULES_BY_NAME[i.name]])));
 export function getEquipmentUseRule(item){return EQUIPMENT_USE_RULES[item?.sourceId||item?.id]||null;}
+/** Elemento gravado em um item esotérico; valores desconhecidos viram o primeiro elemento. */
+export function esotericElement(value){return ESOTERIC_ELEMENTS.includes(value)?value:ESOTERIC_ELEMENTS[0];}
 export function getVulcanItem(id){return EQUIPMENT_CATALOG.find(o=>o.id===id);}
 export function vocationPrerequisite(character,voc){
  if(!voc)return {valid:true,reason:''};

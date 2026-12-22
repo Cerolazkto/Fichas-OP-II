@@ -1,7 +1,7 @@
 import {STORAGE_KEY,DICE,ATTR_DICE,OCCUPATIONS,PROFILES,LEVEL_ABILITIES,LEVEL_MILESTONES,
   makeCharacter,normalizeCharacter,derive,makeExport,parseCollection,makeId,starsText,clampInt,skillLabel,rollSkillTest} from './core.js';
 import {WEAPON_PROFICIENCIES,WEAPON_AMMO_TYPES,WEAPON_AMMO_CALIBRES,weaponAmmoChoices,ROCKET_RULES,WEAPON_FAMILIES,WEAPON_DAMAGE_TYPES,WEAPON_MODS,canAddWeaponMod,configureWeapon,weaponStats,ammoPack} from './weapons.js';
-import {VULCAN_VOCATIONS,VULCAN_ITEMS,VULCAN_ITEM_CATEGORIES,EQUIPMENT_CATALOG,EQUIPMENT_CATEGORIES,VULCAN_PROFILE_ABILITIES,VULCAN_TALENTS,VULCAN_LEVEL_MILESTONES,getVulcanItem,getEquipmentUseRule,getVulcanVocation,vocationPrerequisite,VULCAN_ITEM_EFFECTS,impetoCapacity} from './vulcan.js';
+import {VULCAN_VOCATIONS,VULCAN_ITEMS,VULCAN_ITEM_CATEGORIES,EQUIPMENT_CATALOG,EQUIPMENT_CATEGORIES,VULCAN_PROFILE_ABILITIES,VULCAN_TALENTS,VULCAN_LEVEL_MILESTONES,getVulcanItem,getEquipmentUseRule,getVulcanVocation,vocationPrerequisite,VULCAN_ITEM_EFFECTS,impetoCapacity,ESOTERIC_ELEMENTS} from './vulcan.js';
 import {PROTECTION_MODS,protectionCardDetails,canAddProtectionMod,applyProtectionMod,planProtectionPurchase,spendArmorPoint,correctArmorPoint,setProtectionEquipped,isProtectionEquipped,activeProtectionSummary,addWeaponMod,weaponModDescription,isBackpack,backpackSpace,backpackCapacityBonus,setBackpackEquipped,upgradeBackpack,createAmmoEntry,changeAmmo,changeCharges,addAmmoPack,addConsumablePot,prepareArrow,addCatalogEquipment,changeEquipmentUses} from './equipment.js';
 import {GM_STORAGE_KEY,FEAR_ELEMENTS,createGmSheet,normalizeGmCollection,normalizeGmSheet,gmElementList} from './gm-data.js';
 import {createRoomBridge,canAccessMasterPanel,canShowStandalonePreview} from './gm-bridge.js?v=0.1.16-master-avatar-1';
@@ -80,6 +80,7 @@ let catalogSelected='';
 let catalogProtectionMods=[];
 let catalogIsolationType='Fogo';
 let catalogBackpackUpgrade=false;
+let catalogElement=ESOTERIC_ELEMENTS[0];
 // Estado visual por sessão; nunca interfere no JSON do personagem.
 const expandedConsumables=new Set();
 const expandedWeaponCards=new Set();
@@ -583,14 +584,15 @@ function renderConsumableCard(item){
  const percent=all?Math.min(100,Math.round(left/all*100)):0;
  const expanded=expandedConsumables.has(item.id);
  const isSingle=rule?.uses===1;
- const label=isSingle?'Unidades restantes':rule?.label==='cigarros'?'Cigarros restantes':rule?.label==='incensos'?'Incensos restantes':'Usos restantes';
+ const step=rule?.perUse||1;
+ const label=isSingle?'Unidades restantes':rule?.label==='componentes'?'Componentes restantes':rule?.label==='cigarros'?'Cigarros restantes':rule?.label==='incensos'?'Incensos restantes':'Usos restantes';
  const source=getVulcanItem(item.sourceId);
  const effect=source?.origin==='mesa'?`${source.description} ${source.effect}`:VULCAN_ITEM_EFFECTS[source?.name]||item.notes||'Consumível de uso manual.';
  const perUnit=rule?.uses||1;
  const effectiveLoad=rule?.decreasingLoad?Math.max(0,(Number(item.load)||0)*item.quantity-(all-left)):(Number(item.load)||0)*item.quantity;
  return `<article class="op-consumable-card ${expanded?'expanded':''} ${left===0?'empty':''}">
  <button type="button" class="op-consumable-toggle" data-action="consumable-toggle" data-id="${esc(item.id)}" aria-expanded="${expanded?'true':'false'}" aria-label="${expanded?'Recolher':'Expandir'} ${esc(item.name)}">
-  <span class="op-consumable-head"><span class="op-consumable-identity"><strong>${esc(item.name)}</strong><small>${isSingle?'Consumível · unidade':`Consumível · ${perUnit} ${esc(rule?.label||'usos')} por ${rule?.label==='incensos'?'pacote':'item'}`} · PC ${fmtCost(item.cost)} · ${fmtLoad(effectiveLoad)} carga</small></span></span>
+  <span class="op-consumable-head"><span class="op-consumable-identity"><strong>${esc(item.name)}</strong><small>${isSingle?'Consumível · unidade':`Consumível · ${perUnit} ${esc(rule?.label||'usos')} por ${['incensos','componentes'].includes(rule?.label)?'pacote':'item'}`} · PC ${fmtCost(item.cost)} · ${fmtLoad(effectiveLoad)} carga</small></span></span>
   <span class="op-consumable-chevron" aria-hidden="true">${expanded?'⌃':'⌄'}</span>
  </button>
  <div class="op-consumable-summary"><span>${label}</span><strong>${isSingle?left:`${left} / ${all}`}</strong></div>
@@ -599,7 +601,7 @@ function renderConsumableCard(item){
  ${expanded?`<div class="op-consumable-detail">
  <p>${esc(effect)}</p>
  ${item.quantity>1&&perUnit>1?'<p class="hint">Registro antigo agrupado: o total é preservado. Novas compras ficam separadas por unidade.</p>':''}
- <div class="op-consumable-controls"><button class="btn tiny" data-action="charges-change" data-id="${esc(item.id)}" data-delta="-1" ${left===0?'disabled':''}>− Usar</button><strong>${left}${isSingle?'':` / ${all}`}</strong><button class="btn tiny" data-action="charges-change" data-id="${esc(item.id)}" data-delta="1" ${left===all?'disabled':''}>+ Corrigir</button></div>
+ <div class="op-consumable-controls"><button class="btn tiny" data-action="charges-change" data-id="${esc(item.id)}" data-delta="-${step}" ${left<step?'disabled':''}>− Usar${step>1?` ${step}`:''}</button><strong>${left}${isSingle?'':` / ${all}`}</strong><button class="btn tiny" data-action="charges-change" data-id="${esc(item.id)}" data-delta="${step}" ${left===all?'disabled':''}>+ Corrigir</button></div>
  <p class="op-consumable-hint">Controle manual. Corrigir desfaz uso, não concede recursos novos.</p>
  <div class="op-consumable-editor"><label><span>Nome</span><input data-kind="gear" data-item-id="${esc(item.id)}" data-prop="name" value="${esc(item.name)}"/></label><label><span>PC (un.)</span><input type="number" min="0" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="cost" value="${item.cost==null?'':esc(item.cost)}"/></label><label><span>Carga inicial (un.)</span><input type="number" step="0.5" min="0" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="load" value="${item.load==null?'':esc(item.load)}"/></label></div>
  <label class="op-consumable-notes"><span>Observações</span><textarea rows="4" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="notes">${esc(item.notes)}</textarea></label>
@@ -755,6 +757,7 @@ function renderGear(c){
  <label class="input-group"><span>Item</span><select data-catalog-item>${catalog.map(i=>`<option value="${esc(i.id)}" ${catalogItem?.id===i.id?'selected':''}>${esc(i.name)} · PC ${fmtCost(i.cost)} · ${fmtLoad(i.load)} esp.</option>`).join('')}</select></label></div>
  ${catalogItem?`<div class="vulcan-catalog-detail"><strong>${esc(catalogItem.name)}</strong> · PC ${fmtCost(catalogItem.cost)} · ${fmtLoad(catalogItem.load)} esp. · ${catalogItem.origin==='mesa'?'regra da mesa':`pág. ${catalogItem.sourcePage}`}${catalogItem.origin==='mesa'?`<p>${esc(catalogItem.description)}</p><p class="protection-mechanics"><strong>Regra:</strong> ${esc(catalogItem.effect)}</p>`:`<p>${esc(VULCAN_ITEM_EFFECTS[catalogItem.name]||'Descrição ainda não encontrada no PDF. Consulte a página indicada.')}</p>`}</div>`:''}
  ${renderProtectionPurchaseOptions(catalogItem)}
+ ${catalogItem?.elemental?`<label class="op-catalog-isolation">Elemento<select data-catalog-element>${ESOTERIC_ELEMENTS.map(el=>`<option ${el===catalogElement?'selected':''}>${esc(el)}</option>`).join('')}</select></label>`:''}
  ${catalogItem?.name==='Mochila'?`<label class="op-backpack-purchase"><input type="checkbox" data-catalog-backpack-upgrade ${catalogBackpackUpgrade?'checked':''}/> Aprimorar Mochila para 8 espaços (+1 PC) · custo total ${Number(catalogItem.cost)+Number(catalogBackpackUpgrade)} PC</label>`:''}
  <div class="vulcan-toolbar"><button class="btn primary" data-action="catalog-add">+ Adicionar ao inventário</button><button class="btn quiet" data-action="catalog-buy">Comprar usando PC</button><button class="btn quiet" data-action="add-gear">+ Item personalizado</button></div>
  <p class="hint">Itens gerais do PDF Vulcan e equipamentos aprovados pela mesa. Proteções para o tronco não devem ser sobrepostas. Escudos exigem empunhadura. Pontos de Armadura são gastos manualmente: cada ponto absorve até 10 de dano; ao gastar o último, a proteção se perde. Carga e PC são calculados no inventário. Potes têm quatro aplicações manuais.</p></section>
@@ -846,7 +849,7 @@ async function gmInventoryAction(btn){
  if(action==='gm-inv-toggle'){if(expandedNpcItems.has(id))expandedNpcItems.delete(id);else expandedNpcItems.add(id);render();return;}
  if(action==='gm-inv-add-catalog'){
   const selected=root.querySelector('[data-gm-inventory-control="selected"]')?.value;
-  const result=addNpcCatalogItem(items,selected,ui.protectionMods,ui.isolation,ui.backpackUpgrade);
+  const result=addNpcCatalogItem(items,selected,ui.protectionMods,ui.isolation,ui.backpackUpgrade,ui.element);
   if(!result.ok)return toast(result.reason,true);
   ui.protectionMods=[];ui.isolation='Fogo';ui.backpackUpgrade=false;saveGM();render();toast(`Item adicionado ao NPC: ${result.item.name}.`);return;
  }
@@ -996,6 +999,7 @@ root.addEventListener('change',e=>{
  if(el.matches('[data-catalog-category]')){catalogCategory=el.value;catalogSelected='';catalogProtectionMods=[];catalogIsolationType='Fogo';catalogBackpackUpgrade=false;render();return;}
  if(el.matches('[data-catalog-backpack-upgrade]')){catalogBackpackUpgrade=el.checked;render();return;}
  if(el.matches('[data-catalog-item]')){catalogSelected=el.value;catalogProtectionMods=[];catalogIsolationType='Fogo';catalogBackpackUpgrade=false;render();return;}
+ if(el.matches('[data-catalog-element]')){catalogElement=el.value;render();return;}
  if(el.matches('[data-catalog-isolation]')){catalogIsolationType=el.value;render();return;}
  if(el.matches('[data-catalog-protection-mod]')){
    const id=el.dataset.catalogProtectionMod;
@@ -1155,11 +1159,12 @@ root.addEventListener('click',e=>{
     if(c.economy.pcCurrent<totalCost)return toast('PC insuficientes para comprar este item com suas modificações.',true);
     c.economy.pcCurrent-=totalCost;
   }
+  const added=protection||addCatalogEquipment(c.gear,item,makeId(),{backpackUpgraded:backpackOption,element:catalogElement});
   if(protection)c.gear.push(protection);
-  else addCatalogEquipment(c.gear,item,makeId(),{backpackUpgraded:backpackOption});
+  const addedName=item.elemental?`${item.name} (${added.modifications.elemento})`:item.name;
   // A seleção é temporária; cada compra cria sua própria proteção individual.
   catalogProtectionMods=[];catalogIsolationType='Fogo';
-  queueSave();render();toast(action==='catalog-buy'?`Comprado: ${item.name} (${totalCost} PC).`:`Adicionado: ${item.name}.`);
+  queueSave();render();toast(action==='catalog-buy'?`Comprado: ${addedName} (${totalCost} PC).`:`Adicionado: ${addedName}.`);
  }
 
  if(action==='ammo-prep-toggle'){ammoPreparationOpen=!ammoPreparationOpen;render();return;}
