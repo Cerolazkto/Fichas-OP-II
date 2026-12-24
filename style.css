@@ -960,8 +960,6 @@
 .op-vocation-state.is-active{border-color:var(--profile);background:rgba(var(--profile-rgb),.22);color:#fff;font-weight:700}
 
 /* Regras oficiais (Playtest Gamma v1.0): três escolhas no cabeçalho, espaços de compra e relações. */
-.op-choice-group{font:600 13px system-ui,sans-serif;letter-spacing:.06em;color:#e7e0c8;margin:6px 2px 0}
-.op-choice-group small{font-weight:400;color:#a9c8ca;margin-left:6px;letter-spacing:0}
 .op-price-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;margin:12px 0}
 .op-price-slots>div{display:grid;gap:5px;justify-items:center;align-content:start;padding:9px 6px;border:1px solid #42575f;border-radius:9px;background:#192a30}
 .op-price-slots>div.is-empty{opacity:.5}
@@ -974,3 +972,5 @@
 @media(max-width:760px){.op-relation-level{grid-row:auto}}
 @media(min-width:761px){.app-shell .op-relation-main,.app-shell .op-relation-tools{grid-row:1}}
 .app-shell .op-mini-skills:has(.op-mini-skill:nth-child(21)){max-height:none}
+/* Em telas largas, Perfil, Vocação e Ocupação ficam sempre na mesma linha. */
+@media(min-width:761px){.app-shell .op-heading{grid-template-columns:minmax(0,1fr) auto}.app-shell .op-heading-meta{flex-wrap:nowrap}.app-shell .op-heading-select{min-width:0}}

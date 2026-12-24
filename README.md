@@ -7,9 +7,10 @@ Extensão comunitária **não oficial** para Owlbear Rodeo. A v0.1.15 consolidou
 As fichas novas seguem a criação de personagem oficial, no modo rápido, em três passos: **perfil, vocação e ocupação**. Onde a regra oficial conflita com os homebrews, vale a oficial. Os dados e cálculos ficam em `oficial.js`.
 
 - **Ocupação** (12): define atributos, perícias em d6, PV, PD e natureza. PV e PD máximos são Físico/Emoção + natureza × nível + vocação + ajuste manual.
-- **Vocação** (10 oficiais): Robusto, Resoluto, Perito e Cativante entram nos cálculos; as outras mostram custo e bônus do patamar atual. As vocações da mesa continuam na lista, em grupo separado.
+- **Vocação** (10 oficiais): Robusto, Resoluto, Perito e Cativante entram nos cálculos; as outras mostram custo e bônus do patamar atual. As vocações antigas (Vulcan, Static e da mesa, inclusive Possuído e Traumatizado) saíram da seleção; quem já tem uma fica com ela até escolher outra.
 - **Perícias:** Persuasão, Pesquisar e Intimidação passam a se chamar Carisma, Inspecionar e Intimidar (ids internos preservados). Cada campo de Aptidão é uma perícia própria. Limites de dado por patamar viram avisos.
 - **Relações:** pontos iguais à metade da Emoção, até 3 por relação, com uso único por missão.
+- **Caixinha Ocupação:** aparece em todas as fichas, ao lado de Perfil e Vocação. Numa ficha de regras antigas, escolher uma vocação ou ocupação oficial pergunta antes e passa a ficha para o Playtest Gamma.
 - **Riqueza:** sete categorias com espaços de compra I–VI no lugar de PC. O playtest não traz a tabela de itens, então o preço é sugerido pelo custo em PC do catálogo da mesa (≤1 = I, 2–3 = II, 4–6 = III, 7+ = IV) e pode ser trocado antes da compra.
 - **Carga:** até o Físico sem penalidade e até o dobro ficando lento; armas ocupam 1 espaço, ou 2 se usam as duas mãos.
 - **Fichas antigas** continuam em Vulcan ou Static até o jogador apertar **Usar regras oficiais**. Dá para voltar em *Detalhes e regras*.
