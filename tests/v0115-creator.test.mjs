@@ -19,8 +19,8 @@ test('v0.1.15: compra arma de fogo com modificações selecionadas',()=>{
  assert.equal(res.modCost,5);
  assert.equal(res.totalCost,12);
  assert.equal(res.weapon.mods.mira_laser,1);
- assert.match(app,/c\.economy\.pcCurrent-=totalCost/);
- assert.match(app,/cost:totalCost,load:stats\.load,weapon/);
+ assert.match(app,/payFor\(c,totalCost\)/);
+ assert.match(app,/cost:totalCost,load:weaponLoad\(c,stats\),weapon/);
 });
 test('v0.1.15: modificações e compatibilidades para armas brancas',()=>{
  const sword=configureWeapon({proficiency:'Tática',hands:1,family:'branca',damageType:'corte',mods:{afiada:2,macica:1,letalidade:1}});

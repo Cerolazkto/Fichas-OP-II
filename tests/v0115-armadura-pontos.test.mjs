@@ -51,7 +51,7 @@ test('v0.1.15: UI incorpora modificação durante compra, desconto total e desga
  assert.match(app,/data-catalog-protection-mod/);
  assert.match(app,/data-catalog-isolation/);
  assert.match(app,/planProtectionPurchase\(item,catalogProtectionMods,catalogIsolationType/);
- assert.match(app,/pcCurrent-=totalCost/);
+ assert.match(app,/payFor\(c,totalCost\)/);
  assert.match(app,/data-action="armor-point-spend"/);
  assert.match(app,/data-action="armor-point-correct"/);
  assert.match(app,/if\(result\.destroyed\)/);

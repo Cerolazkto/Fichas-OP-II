@@ -44,5 +44,5 @@ test('criador de armas na interface, com separação de proteções e compra opc
  assert.match(app,/renderWeaponCreator\(\)/);assert.match(app,/data-action="weapon-buy"/);
  assert.match(app,/data-action="weapon-add"/);assert.match(app,/data-action="ammo-buy"/);
  assert.match(app,/stats\.normalDamage/);
- assert.match(app,/c\.economy\.pcCurrent-=totalCost/);
+ assert.match(app,/payFor\(c,totalCost\)/);
 });

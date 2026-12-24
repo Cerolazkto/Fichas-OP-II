@@ -1,14 +1,16 @@
 import {VULCAN_VOCATIONS,VULCAN_TALENTS,VULCAN_PROFILE_ABILITIES,VULCAN_LEVEL_MILESTONES,getVulcanItem,getEquipmentUseRule,PERMANENT_TRAUMAS,vocationPdModifier,dominioCapacity} from './vulcan.js';
+import {OFFICIAL_VOCATIONS,isOfficial,officialNature,officialSkillBudget,officialVocationBonus,officialPowerSlots,patamarIndex,PATAMARES,NATURES,getOfficialOccupation,skillDie as testDie,normalizePurchase} from './oficial.js';
 import {reconcileEquippedProtections,activeProtectionSummary,backpackCapacityBonus,inventoryUsedSlots,reconcileBackpacks} from './equipment.js';
 /** Ficha OP II — modelo de dados local; não oficial.
  * Referência: "ORDEM PARANORMAL II — TEORIAS E HOMEBREW'S", Static, Ojimo, Portill & Vescose.
+ * O conjunto “oficial” (oficial.js) segue o Playtest Gamma v1.0 e é o padrão das fichas novas.
  * Valores com asteriscos são teorias/homebrew do documento, NÃO regras oficiais.
  */
 export const STORAGE_KEY = 'ficha-op2-comunidade/v1';
 export const DICE = [4,6,8,10,12,20];
 export const ATTR_DICE = [4,6,8,10,12];
-// Conjunto de 20 perícias transcrito das fichas visuais do playtest fornecidas pelo usuário.
-// Não é uma lista confirmada pelo PDF de teorias/homebrews.
+// As 20 perícias do Playtest Gamma v1.0 (p. 101–105). Os ids antigos foram mantidos para não
+// quebrar fichas salvas: persuasao = Carisma, pesquisar = Inspecionar, intimidacao = Intimidar.
 export const FIXED_SKILLS = Object.freeze([
   {id:'acrobacia',name:'Acrobacia',attribute:'fisico'},
   {id:'aptidao',name:'Aptidão',attribute:'mente'},
@@ -17,25 +19,32 @@ export const FIXED_SKILLS = Object.freeze([
   {id:'disciplina',name:'Disciplina',attribute:'emocao'},
   {id:'enganacao',name:'Enganação',attribute:'emocao'},
   {id:'furtividade',name:'Furtividade',attribute:'fisico'},
-  {id:'intimidacao',name:'Intimidação',attribute:'emocao'},
+  {id:'intimidacao',name:'Intimidar',attribute:'emocao'},
   {id:'intuicao',name:'Intuição',attribute:'emocao'},
   {id:'luta',name:'Luta',attribute:'fisico'},
   {id:'maquinas',name:'Máquinas',attribute:'mente'},
   {id:'medicina',name:'Medicina',attribute:'mente'},
   {id:'ocultismo',name:'Ocultismo',attribute:'mente'},
   {id:'percepcao',name:'Percepção',attribute:'mente'},
-  {id:'persuasao',name:'Persuasão',attribute:'emocao'},
-  {id:'pesquisar',name:'Pesquisar',attribute:'mente'},
+  {id:'persuasao',name:'Carisma',attribute:'emocao'},
+  {id:'pesquisar',name:'Inspecionar',attribute:'mente'},
   {id:'pontaria',name:'Pontaria',attribute:'fisico'},
   {id:'sobrevivencia',name:'Sobrevivência',attribute:'mente'},
   {id:'tecnologia',name:'Tecnologia',attribute:'mente'},
   {id:'vigor',name:'Vigor',attribute:'fisico'},
 ]);
 export function defaultSkills(){return FIXED_SKILLS.map(s=>({...s,die:4,notes:'',specialty:''}));}
+/** Cada campo de Aptidão é uma perícia própria: além da fixa, a ficha pode ter outras. */
+export const MAX_EXTRA_APTITUDES=12;
+export function makeAptitude(specialty='',id=`aptidao_${makeId().replace(/[^a-z0-9]/gi,'').slice(0,18)}`){return {id,name:'Aptidão',attribute:'mente',die:4,notes:'',specialty,isAptitude:true};}
 const normKey=(text)=>String(text??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s*\(.*\)\s*$/,'').replace(/[^a-z]/g,'');
 export function migrateSkills(oldSkills){
-  const fixed=defaultSkills();const archived=[];const seen=new Set();
+  const fixed=defaultSkills();const archived=[];const seen=new Set();const extras=[];
   for(const src of Array.isArray(oldSkills)?oldSkills.slice(0,120):[]){
+    if(/^aptidao_[a-z0-9]{1,24}$/i.test(String(src?.id||''))){
+      if(extras.length<MAX_EXTRA_APTITUDES&&!extras.some(s=>s.id===src.id))extras.push({...makeAptitude(String(src.specialty||'').slice(0,60),src.id),die:clampDie(src.die),notes:String(src.notes||'').slice(0,300)});
+      continue;
+    }
     const key=normKey(src?.name||src?.id),index=fixed.findIndex(s=>normKey(s.name)===key||s.id===src?.id);
     if(index<0||seen.has(index)){
       if(src&&typeof src==='object')archived.push({id:String(src.id||''),name:String(src.name||''),attribute:String(src.attribute||''),die:clampDie(src.die),notes:String(src.notes||'')});
@@ -49,9 +58,10 @@ export function migrateSkills(oldSkills){
       fixed[index].specialty=String(src.specialty||suffix).slice(0,60);
     }
   }
+  fixed.splice(fixed.findIndex(s=>s.id==='aptidao')+1,0,...extras);
   return {fixed,archived};
 }
-export function skillLabel(skill){return skill.id==='aptidao'&&skill.specialty?.trim()?`Aptidão (${skill.specialty.trim()})`:skill.name;}
+export function skillLabel(skill){return (skill.id==='aptidao'||skill.isAptitude)&&skill.specialty?.trim()?`Aptidão (${skill.specialty.trim()})`:skill.name;}
 export function rollSkillTest(skill,attributes,random=Math.random){
   const skillDie=clampDie(skill?.die,DICE,4);
   const attributeDie=clampDie(attributes?.[skill?.attribute],ATTR_DICE,6);
@@ -60,6 +70,8 @@ export function rollSkillTest(skill,attributes,random=Math.random){
   return {skillDie,attributeDie,skillResult,attributeResult,total:skillResult+attributeResult,
     notation:`d${skillDie} + d${attributeDie}`};
 }
+/** Dado efetivo de uma perícia (considera a vocação Perito) pronto para `rollSkillTest`. */
+export function withTestDie(c,skill){return {...skill,die:testDie(c,skill)};}
 export const LEVEL_MILESTONES = Object.freeze({2:'Aumento de atributo',3:'Grau de treinamento',4:'Habilidade de nível',5:'Aumento de atributo',6:'Grau de treinamento',7:'Habilidade de nível',8:'Aumento de atributo',9:'Grau de treinamento',10:'Habilidade de nível'});
 
 export const OCCUPATIONS = [
@@ -110,14 +122,25 @@ export function clampDie(value,choices=DICE,fallback=4) {
 }
 export function makeCharacter(name='Novo agente',ruleset='vulcan') {
   const now=new Date().toISOString();
-  return {id:makeId(),schema:2,ruleset:ruleset==='static'?'static':'vulcan',createdAt:now,updatedAt:now,
+  return {id:makeId(),schema:2,ruleset:['static','oficial'].includes(ruleset)?ruleset:'vulcan',createdAt:now,updatedAt:now,
     identity:{name,player:'',concept:'',age:'',appearance:'',portrait:'',avatar:''},
-    level:1,nex:'0%',occupation:'',profile:'',vocationAnimalName:'',vocationSkillChoice:'',vocationTrauma:'',retiredVocation:'',folder:'',
+    level:1,nex:'0%',occupation:'',career:'',nature:'equilibrada',profile:'',vocationAnimalName:'',vocationSkillChoice:'',vocationOption:'',vocationTrauma:'',retiredVocation:'',folder:'',
     attributes:{fisico:6,emocao:6,mente:6},
-    resources:{pvExtra:0,pdExtra:0,pvCurrent:10,pdCurrent:10,impeto:0,analise:0,dominio:0},
+    resources:{pvExtra:0,pdExtra:0,pvBonus:0,pdBonus:0,pvCurrent:10,pdCurrent:10,impeto:0,analise:0,dominio:0},
     skills:defaultSkills(),archivedSkills:[],spentSkillAbility:0,chosenAbilities:[],vulcanTalents:[],vulcanUpgrades:[],customAbilities:[],gear:[],
-    economy:{wealthLevel:1,pcCurrent:5,slotsBonus:0,proficiencies:'Armas simples'},relations:'',relationEntries:[],
+    economy:{wealthLevel:1,pcCurrent:5,slotsBonus:0,proficiencies:'Armas simples'},purchase:normalizePurchase(),relations:'',relationEntries:[],
     resourcesPreset:'',notes:'',history:'',conditions:''};
+}
+/** Cálculos do Playtest Gamma que substituem os dos homebrews. */
+function deriveOfficial(c,{level,fisico,emocao,mente,spentOnSkills,attrSpent}){
+  const nature=officialNature(c),bonus=officialVocationBonus(c),tier=patamarIndex(level),limits=PATAMARES[tier];
+  // Homebrews da mesa sem equivalente oficial (Traumatizado) continuam alterando os PD.
+  const pdOccupation=bonus.pd+vocationPdModifier(c),skillBudget=officialSkillBudget(mente,level);
+  const pvBonus=clampInt(c?.resources?.pvBonus,-999,999,0),pdBonus=clampInt(c?.resources?.pdBonus,-999,999,0);
+  return {isOfficial:true,isVulcan:false,nature,patamar:limits.name,limits,pvBonus,pdBonus,
+    pvMax:Math.max(1,fisico+nature.pv*level+bonus.pv+pvBonus),pdMax:Math.max(0,emocao+nature.pd*level+pdOccupation+pdBonus),
+    pvOccupation:bonus.pv,pdOccupation,attrBudget:2,attrLeft:2-attrSpent,
+    skillBudget,spentAbility:0,skillLeft:skillBudget-spentOnSkills,levelSlots:officialPowerSlots(c),pool:0,unassigned:0};
 }
 export function derive(c) {
   const level=clampInt(c?.level,1,10,1);
@@ -152,18 +175,22 @@ export function derive(c) {
   const activeProtection=activeProtectionSummary(c?.gear||[]);
   const chosenTalents=(c?.vulcanTalents||[]).filter(id=>VULCAN_TALENTS.some(t=>t.id===id)).length;
   const upgrades=(c?.vulcanUpgrades||[]).length;
-  return {level,pool,pvExtra,pdExtra,unassigned:pool-pvExtra-pdExtra,pvMax:fisico+atletismo+pvExtra+pvOccupation,
+  const base={level,pool,pvExtra,pdExtra,unassigned:pool-pvExtra-pdExtra,pvMax:fisico+atletismo+pvExtra+pvOccupation,
     pdMax:Math.max(0,emocao+disciplina+pdExtra+pdOccupation),pvOccupation,pdOccupation,isVulcan,patamar,wealthSuggested,wealthLevel,pcCurrent,
     inventoryCapacity,usedSlots,backpackBonus,overloaded:usedSlots>inventoryCapacity,activeProtection,
     attrBudget,attrSpent,attrLeft:attrBudget-attrSpent,skillBudget,spentOnSkills,spentAbility,
     skillLeft:skillBudget-spentOnSkills-spentAbility,levelSlots,chosenTalents,upgrades};
+  if(!isOfficial(c))return base;
+  const official=deriveOfficial(c,{level,fisico,emocao,mente,spentOnSkills,attrSpent});
+  // Até o Físico em espaços sem penalidade; até o dobro ficando lento (p. 83).
+  return {...base,...official,maxCarry:inventoryCapacity+fisico,cannotCarry:usedSlots>inventoryCapacity+fisico};
 }
 const string=(v,max=4000)=>typeof v==='string'?v.slice(0,max):'';
 const array=(v,max)=>Array.isArray(v)?v.slice(0,max):[];
 export function normalizeCharacter(source) {
   if(!source||typeof source!=='object'||Array.isArray(source)) throw new Error('Ficha inválida.');
   // Ausência de ruleset identifica fichas criadas na v0.1.4 ou anterior.
-  const c=makeCharacter('Novo agente',source.ruleset==='vulcan'?'vulcan':'static');
+  const c=makeCharacter('Novo agente',['vulcan','oficial'].includes(source.ruleset)?source.ruleset:'static');
   c.id=string(source.id,100)||c.id;
   c.createdAt=string(source.createdAt,40)||c.createdAt;
   c.updatedAt=string(source.updatedAt,40)||c.updatedAt;
@@ -173,10 +200,15 @@ export function normalizeCharacter(source) {
   c.level=clampInt(source.level,1,10,1);
   c.nex=string(source.nex,40)||'0%';
   // Preserva a escolha antiga caso a vocação tenha sido removida do catálogo WIP.
-  const isAvailable=(c.ruleset==='vulcan'?VULCAN_VOCATIONS:OCCUPATIONS).some(v=>v.id===source.occupation);
+  const isAvailable=(c.ruleset==='oficial'?[...OFFICIAL_VOCATIONS,...VULCAN_VOCATIONS]:c.ruleset==='vulcan'?VULCAN_VOCATIONS:OCCUPATIONS).some(v=>v.id===source.occupation);
   c.occupation=isAvailable?source.occupation:'';
-  c.retiredVocation=string(source.retiredVocation,100)||(c.ruleset==='vulcan'&&!isAvailable?string(source.occupation,100):'');
+  c.retiredVocation=string(source.retiredVocation,100)||(c.ruleset!=='static'&&!isAvailable?string(source.occupation,100):'');
   c.vocationAnimalName=string(source.vocationAnimalName,80);
+  c.career=getOfficialOccupation(source.career)?source.career:'';
+  c.nature=Object.hasOwn(NATURES,source.nature)?source.nature:'equilibrada';
+  c.vocationOption=string(source.vocationOption,20);
+  c.purchase=normalizePurchase(source.purchase);
+  for(const k of ['pvBonus','pdBonus'])c.resources[k]=clampInt(source.resources?.[k],-999,999,0);
   c.profile=PROFILES.some(v=>v.id===source.profile)?source.profile:'';
   for(const k of ['fisico','emocao','mente'])c.attributes[k]=clampDie(source.attributes?.[k],ATTR_DICE,6);
   for(const k of ['pvExtra','pdExtra','pvCurrent','pdCurrent','impeto','analise'])c.resources[k]=clampInt(source.resources?.[k],0,10000,k==='pvCurrent'?c.attributes.fisico+clampDie((Array.isArray(source.skills)?source.skills:[]).find(s=>s.id==='atletismo')?.die,DICE,4):k==='pdCurrent'?c.attributes.emocao+clampDie((Array.isArray(source.skills)?source.skills:[]).find(s=>s.id==='disciplina')?.die,DICE,4):0);
@@ -227,7 +259,7 @@ export function normalizeCharacter(source) {
   c.relations=string(source.relations,5000); // Migradas abaixo para o verso da ficha.
   c.relationEntries=array(source.relationEntries,150).filter(r=>r&&typeof r==='object').map(r=>({
     id:string(r.id,100)||makeId(),name:string(r.name,100),color:['profile','blue','red','green','gold','purple'].includes(r.color)?r.color:'profile',
-    rating:clampInt(r.rating,0,5,0),description:string(r.description,1000)
+    rating:clampInt(r.rating,0,5,0),used:r.used===true,description:string(r.description,1000)
   }));
   // Migração idempotente: preserva o texto de Relações nas entradas do verso, sem manter o campo obsoleto.
   if(c.relations.trim()){
