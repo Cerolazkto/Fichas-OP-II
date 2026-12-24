@@ -69,6 +69,7 @@ export const VULCAN_TALENTS=Object.freeze([
  talent('v_vi_chance','vigilante','Segunda Chance','Uma vez por cena, gaste 3 PD para ignorar as consequências de falha ou falha crítica.','Remove limite de usos; custa 2 PD, aumentando 1 PD a cada uso desde o último interlúdio.',31),
  talent('v_vi_plano','vigilante','Plano Estratégico','Gaste uma ação e 3 PD para criar um plano; teste Aptidão (Tática) DT 7. Sucesso concede ao grupo +d6 para gastar em testes até o fim da cena, aumentando o bônus em um passo para cada 3 pontos excedentes da DT.','Pode gastar +2 PD (total 5 PD) em interlúdio para Treinar uma perícia sem ser Mestre d10. Teste a perícia escolhida DT 7; sucesso treina um personagem e outro por cada 3 acima da DT. Cada treinando gasta sua própria ação de interlúdio e realiza o teste de avanço.',31),
 ]);
+// Catálogo antigo, fora de uso desde o Arsenal da Van: serve só para ler itens guardados em fichas salvas.
 // Apenas itens cujos nomes, PC e carga constam nas tabelas do capítulo EQUIPAMENTO GERAL.
 // Campos especiais null representam —, * ou Varia no documento. Não extrapolar valores.
 const items=(category,page,rows)=>rows.map(([name,cost,load])=>({id:`v_${name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'')}`,name,category,cost,load,sourcePage:page}));
@@ -86,7 +87,6 @@ export const VULCAN_ITEMS=Object.freeze([
  ...items('Operacionais',49,[
  ['Sapatos de Corrida',0,1],['Trajes Elegantes',null,1],['Traje Hazmat',2,2],['Vestes Sagradas',2,1],['Arame Farpado',2,2],['Armadilha de Urso',2,2],['Armadilha de Descarga Elétrica',2,2],['Armadilha de Rede',2,2],['Armadilha de Fosso Camuflado',2,2]]),
 ]);
-export const VULCAN_ITEM_CATEGORIES=Object.freeze([...new Set(VULCAN_ITEMS.map(i=>i.category))]);
 // Itens da mesa (não constam do catálogo de 73 equipamentos do PDF).
 // Custo em Pontos de Compra e carga definidos pelas regras da mesa para v0.1.13.
 export const PROTECTION_ITEMS=Object.freeze([
@@ -104,7 +104,6 @@ export const TABLE_CONSUMABLES=Object.freeze([
  {id:'mesa_pote_veneno',name:'Pote de Veneno',category:'Consumíveis',cost:2,load:.5,origin:'mesa',charges:4,description:'Quatro aplicações para Flechas Venenosas; futuramente armas brancas de Corte ou Perfuração.',effect:'Vigor DT 10 ao acertar: falha Enjoado e 1d10 químico/rodada por 4 rodadas; sucesso sem condição, metade de 1d10 químico/rodada por 2 rodadas.'}
 ]);
 // Itens da mesa convertidos de Ordem 1. `elemental`: o jogador escolhe o elemento ao adquirir (Medo não é opção).
-export const ESOTERIC_ELEMENTS=Object.freeze(['Sangue','Morte','Conhecimento','Energia']);
 export const ESOTERIC_ITEMS=Object.freeze([
  {id:'mesa_catalisador_ampliador',name:'Ampliador',category:'Esotéricos',cost:1,load:.5,origin:'mesa',elemental:true,description:'Catalisador ritualístico: componente alterado por exposição paranormal, ligado a um elemento.',effect:'O alcance do ritual aumenta de curto para longo ou a área de efeito dobra. Precisa estar empunhado; só um catalisador por ritual; é consumido ao usar. Não pode ser improvisado, mas pode ser fabricado.'},
  {id:'mesa_catalisador_perturbador',name:'Perturbador',category:'Esotéricos',cost:2,load:.5,origin:'mesa',elemental:true,description:'Catalisador ritualístico: componente alterado por exposição paranormal, ligado a um elemento.',effect:'A DT para resistir ao ritual aumenta em +3. Precisa estar empunhado; só um catalisador por ritual; é consumido ao usar. Não pode ser improvisado, mas pode ser fabricado.'},
@@ -113,8 +112,6 @@ export const ESOTERIC_ITEMS=Object.freeze([
  {id:'mesa_componentes_ritualisticos',name:'Componentes Ritualísticos',category:'Esotéricos',cost:1,load:1,origin:'mesa',elemental:true,description:'Pacote com 20 componentes de um elemento, usados para conjurar rituais.',effect:'Cada ritual consome 5 componentes.'}
 ]);
 export const EQUIPMENT_CATALOG=Object.freeze([...VULCAN_ITEMS.filter(i=>!['Máscara de Gás','Traje Hazmat'].includes(i.name)),...PROTECTION_ITEMS,...TABLE_CONSUMABLES,...ESOTERIC_ITEMS]);
-export const EQUIPMENT_CATEGORIES=Object.freeze([...new Set(EQUIPMENT_CATALOG.map(i=>i.category))]);
-
 export const VULCAN_LEVEL_MILESTONES=Object.freeze({1:'Características iniciais',2:'Patamar Veterano',3:'Grau de treinamento',4:'Aumento de atributo',5:'Patamar Elite',6:'Grau de treinamento',7:'Aumento de atributo',8:'Patamar Lenda',9:'Grau de treinamento',10:'Aumento de atributo'});
 /** Vocações antigas não podem mais ser escolhidas: ficam aqui só para as fichas que já as têm. */
 export function getVulcanVocation(id){return VULCAN_VOCATIONS.find(o=>o.id===id);}
@@ -171,8 +168,6 @@ const USE_RULES_BY_NAME=Object.freeze({
 });
 export const EQUIPMENT_USE_RULES=Object.freeze(Object.fromEntries(EQUIPMENT_CATALOG.filter(i=>USE_RULES_BY_NAME[i.name]).map(i=>[i.id,USE_RULES_BY_NAME[i.name]])));
 export function getEquipmentUseRule(item){return EQUIPMENT_USE_RULES[item?.sourceId||item?.id]||null;}
-/** Elemento gravado em um item esotérico; valores desconhecidos viram o primeiro elemento. */
-export function esotericElement(value){return ESOTERIC_ELEMENTS.includes(value)?value:ESOTERIC_ELEMENTS[0];}
 export function getVulcanItem(id){return EQUIPMENT_CATALOG.find(o=>o.id===id);}
 export function vocationPrerequisite(character,voc){
  if(!voc)return {valid:true,reason:''};

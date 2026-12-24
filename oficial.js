@@ -125,11 +125,8 @@ export function purchaseSlots(c){
  const p=normalizePurchase(c?.purchase);
  return WEALTH_CATEGORIES[p.category-1].slots.map((total,i)=>({price:PRICE_NAMES[i],total,used:p.used[i],left:total-p.used[i]}));
 }
-/** O playtest não traz a tabela de itens: o preço (1 = I … 6 = VI, 0 = nulo) é sugerido pelo custo em PC do catálogo da mesa. */
-export function suggestedPrice(cost){const n=Number(cost)||0;return n<=0?0:n<=1?1:n<=3?2:n<=6?3:4;}
-/** Gasta o menor espaço livre que cubra o preço. Devolve o espaço usado, 0 para preço nulo ou -1 se não houver. */
+/** Gasta o menor espaço livre que cubra o preço. Devolve o espaço usado, ou -1 se não houver. */
 export function spendPurchaseSlot(c,price){
- if(!price)return 0;
  const slot=purchaseSlots(c).findIndex((s,i)=>i>=price-1&&s.left>0);
  if(slot<0)return -1;
  c.purchase=normalizePurchase(c.purchase);c.purchase.used[slot]+=1;

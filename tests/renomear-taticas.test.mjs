@@ -14,7 +14,6 @@ test('classificação Tática mantém os danos e bônus de antiga Marcial',()=>{
  assert.equal(weaponStats({proficiency:'Tática',hands:2}).damage,'RA+d12');
  assert.equal(weaponStats({proficiency:'Tática',hands:2}).attackBonus,5);
  assert.equal(weaponStats({proficiency:'Marcial',hands:2}).proficiency,'Tática');
- assert.match(app,/Tática: 5\/7 PC/);
  assert.doesNotMatch(app,/<strong>Marciais:<\/strong>/);
 });
 

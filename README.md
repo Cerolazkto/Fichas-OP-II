@@ -11,10 +11,23 @@ As fichas novas seguem a criação de personagem oficial, no modo rápido, em tr
 - **Perícias:** Persuasão, Pesquisar e Intimidação passam a se chamar Carisma, Inspecionar e Intimidar (ids internos preservados). Cada campo de Aptidão é uma perícia própria. Limites de dado por patamar viram avisos.
 - **Relações:** pontos iguais à metade da Emoção, até 3 por relação, com uso único por missão.
 - **Caixinha Ocupação:** aparece em todas as fichas, ao lado de Perfil e Vocação. Numa ficha de regras antigas, escolher uma vocação ou ocupação oficial pergunta antes e passa a ficha para o Playtest Gamma.
-- **Riqueza:** sete categorias com espaços de compra I–VI no lugar de PC. O playtest não traz a tabela de itens, então o preço é sugerido pelo custo em PC do catálogo da mesa (≤1 = I, 2–3 = II, 4–6 = III, 7+ = IV) e pode ser trocado antes da compra.
+- **Riqueza:** sete categorias com espaços de compra I–VI no lugar de PC, em todas as fichas.
 - **Carga:** até o Físico sem penalidade e até o dobro ficando lento; armas ocupam 1 espaço, ou 2 se usam as duas mãos.
 - **Fichas antigas** continuam em Vulcan ou Static até o jogador apertar **Usar regras oficiais**. Dá para voltar em *Detalhes e regras*.
-- **Ainda não publicado no playtest:** modo avançado, poderes gerais, especializações, tabela de itens e NEX. Os talentos da mesa cobrem os níveis de poder até lá.
+- **Ainda não publicado no playtest:** modo avançado, poderes gerais, especializações e NEX. Os talentos da mesa cobrem os níveis de poder até lá.
+
+### Arsenal da Van
+
+O catálogo é o do PDF *Arsenal da Van* (67 itens em 9 categorias), igual para fichas oficiais, Vulcan, Static e NPCs. Dados e regras em `arsenal.js`, telas em `arsenal-view.js`.
+
+- **Pegar na van** é grátis; **Comprar** gasta um espaço do preço do item (I, II ou III). Itens únicos só podem ser pegos uma vez.
+- **Armas** começam descarregadas. Recarregar tira munição dos pacotes compatíveis, Disparar gasta 1 e Rajada gasta 10. Pacote vazio não ocupa espaço, e metade das flechas disparadas pode ser recuperada.
+- **Vestuário:** só dois itens vestidos dão benefício. Pontos de armadura reduzem 10 de dano cada. A Mochila vestida dá 2 espaços.
+- **Bônus de perícia** dos itens entram nas rolagens, com limite de 2 para mais ou para menos.
+- **Laboratório Portátil e Laser de Varredura** aparecem com o aviso de indisponíveis neste playtest.
+- **Saíram:** catálogo antigo (inclusive Esotéricos), criadores de armas e munições, compra de modificações, preparo de flechas e PC. Itens antigos já salvos continuam na ficha, marcados como "Item das regras antigas", até o jogador remover.
+
+As seções abaixo são o histórico das versões anteriores; onde falam de PC, catálogo, criadores ou modificações, vale o que está aqui.
 
 ## Novidades — v0.1.16 (rascunho para o mestre)
 

@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {makeCharacter,makeExport,normalizeCharacter,parseCollection,derive} from '../core.js';
 import {getVulcanItem} from '../vulcan.js';
-import {addCatalogEquipment,protectionSlotOf,isProtectionEquipped,protectionConflicts,setProtectionEquipped,activeProtectionSummary,spendArmorPoint} from '../equipment.js';
+import {protectionSlotOf,isProtectionEquipped,protectionConflicts,setProtectionEquipped,activeProtectionSummary,spendArmorPoint} from '../equipment.js';
+import {savedItem} from './legado.mjs';
 const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
 const css=readFileSync(new URL('../style.css',import.meta.url),'utf8');
-function equip(id,i=0){const list=[];const r=getVulcanItem(id);assert.ok(r,`catálogo precisa incluir ${id}`);return addCatalogEquipment(list,r,`equip-${i||id}`);}
+const equip=(id,name)=>savedItem(id,{id:`equip-${name}`,name:getVulcanItem(id).name});
 function characterWith(...items){const c=makeCharacter('Teste','vulcan');c.gear.push(...items);return c;}
 
 test('v0.1.15: slots separados não se combinam indevidamente e a mesma categoria não acumula',()=>{
