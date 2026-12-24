@@ -38,8 +38,8 @@ test('proteção no inventário continua disponível após backup e não altera 
  assert.equal(back.gear[0].load,1);
 });
 test('comprar proteção usa PC definidos e inventário recebe custo e carga',()=>{
- assert.match(app,/if\(item\.cost==null\)return toast/);
- assert.match(app,/c\.economy\.pcCurrent-=totalCost/);
+ assert.match(app,/if\(item\.cost==null&&/);
+ assert.match(app,/payFor\(c,totalCost\)/);
  assert.match(equipment,/cost:item\.cost,load:item\.load/);
  for (const [name,cost,load] of [
   ['Capacete',1,1],

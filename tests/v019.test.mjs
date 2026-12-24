@@ -44,7 +44,7 @@ test('v0.1.9: entradas de relações importadas são saneadas',()=>{
 });
 test('v0.1.9: a interface fornece verso, adição, remoção, reordenação e círculos',()=>{
  for(const marker of ['renderRelationsBack','relationEntries','relation-add','relation-remove','relation-rating','relation-up','relation-down','flip-sheet'])assert.ok(app.includes(marker),marker);
- assert.match(app,/Array\.from\(\{length:5\}/);assert.match(app,/relation-dot/);assert.match(css,/\.op-relations-back/);
+ assert.match(app,/dots=official\?3:5/);assert.match(app,/relation-dot/);assert.match(css,/\.op-relations-back/);
  assert.match(app,/sheetSide==='front'\?renderDossier/);
 });
 test('v0.1.9: novas regras de armas prevalecem em exemplos e compra',()=>{

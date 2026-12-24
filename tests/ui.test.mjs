@@ -13,7 +13,7 @@ test('v0.1.2 usa três zonas visuais e campos selecionáveis',()=>{
 test('marcadores permanecem e perícias agora são fixas',()=>{
  assert.match(app,/function resourcePips/);
  assert.match(app,/if\(button\.dataset\.pip\)/);
- assert.match(app,/20 perícias fixas/);
+ assert.match(app,/data-action="aptitude-add"/);
  assert.match(app,/data-prop=\"specialty\"/);
  assert.doesNotMatch(app,/action==='sample-skills'/);
  assert.doesNotMatch(app,/action==='add-skill'/);

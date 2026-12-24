@@ -27,7 +27,7 @@ test('v0.1.16: região abaixo da ficha guarda apenas história, anotações e ma
  assert.match(app,/\$\{renderNotes\(c\)\}\$\{renderMilestoneJournal\(c\)\}/);
  assert.match(app,/textarea\('Anotações livres','notes',c.notes/);
  assert.match(app,/textarea\('História, motivações e conexões','history',c.history/);
- assert.match(app,/VULCAN_LEVEL_MILESTONES:LEVEL_MILESTONES/);
+ assert.match(app,/const steps=rulesOf\(c\)\.milestones/);
 });
 
 test('v0.1.16: notas de regras funcionam com hover e foco, sem remover o botão de rolar',()=>{

@@ -1,6 +1,7 @@
 import {STORAGE_KEY,DICE,ATTR_DICE,OCCUPATIONS,PROFILES,LEVEL_ABILITIES,LEVEL_MILESTONES,
-  makeCharacter,normalizeCharacter,derive,makeExport,parseCollection,makeId,starsText,clampInt,skillLabel,rollSkillTest} from './core.js';
+  makeCharacter,normalizeCharacter,derive,makeExport,parseCollection,makeId,starsText,clampInt,skillLabel,rollSkillTest,makeAptitude,withTestDie,MAX_EXTRA_APTITUDES} from './core.js';
 import {WEAPON_PROFICIENCIES,WEAPON_AMMO_TYPES,WEAPON_AMMO_CALIBRES,weaponAmmoChoices,ROCKET_RULES,WEAPON_FAMILIES,WEAPON_DAMAGE_TYPES,WEAPON_MODS,canAddWeaponMod,configureWeapon,weaponStats,ammoPack} from './weapons.js';
+import {OFFICIAL_SOURCE,NATURES,OFFICIAL_PROFILES,OFFICIAL_VOCATIONS,OFFICIAL_OCCUPATIONS,OFFICIAL_LEVEL_MILESTONES,APTITUDE_FIELDS,PRICE_NAMES,WEALTH_CATEGORIES,RELATION_LEVELS,isOfficial,skillDie,getOfficialVocation,getOfficialOccupation,officialVocationStatus,relationPoints,relationRating,normalizePurchase,purchaseSlots,suggestedPrice,spendPurchaseSlot,wornItems,occupationWouldOverwrite,applyOccupation} from './oficial.js';
 import {VULCAN_VOCATIONS,VULCAN_ITEMS,VULCAN_ITEM_CATEGORIES,EQUIPMENT_CATALOG,EQUIPMENT_CATEGORIES,VULCAN_PROFILE_ABILITIES,VULCAN_TALENTS,VULCAN_LEVEL_MILESTONES,getVulcanItem,getEquipmentUseRule,getVulcanVocation,vocationPrerequisite,VULCAN_ITEM_EFFECTS,impetoCapacity,ESOTERIC_ELEMENTS} from './vulcan.js';
 import {PROTECTION_MODS,protectionCardDetails,canAddProtectionMod,applyProtectionMod,planProtectionPurchase,spendArmorPoint,correctArmorPoint,setProtectionEquipped,isProtectionEquipped,activeProtectionSummary,addWeaponMod,weaponModDescription,isBackpack,backpackSpace,backpackCapacityBonus,setBackpackEquipped,upgradeBackpack,createAmmoEntry,changeAmmo,changeCharges,addAmmoPack,addConsumablePot,prepareArrow,addCatalogEquipment,changeEquipmentUses} from './equipment.js';
 import {GM_STORAGE_KEY,FEAR_ELEMENTS,createGmSheet,normalizeGmCollection,normalizeGmSheet,gmElementList} from './gm-data.js';
@@ -54,6 +55,16 @@ let currentId='';
 let activeTab='resumo';
 let editingSheet=false; // Edição contextual na própria ficha, sem abas inferiores de mecânicas.
 let inlineEditor=''; // Detalhes, perícias, recursos, habilidades ou equipamentos: painel sobre a ficha.
+let creationGuide=false; // Criação oficial em três passos: perfil, vocação e ocupação.
+let purchasePrice=''; // Preço I–VI escolhido para a próxima compra; vazio usa o sugerido.
+/** Catálogos e rótulos de cada conjunto de regras. */
+const RULESETS=Object.freeze({
+ oficial:{label:'Oficial · Playtest Gamma v1.0',vocations:[...OFFICIAL_VOCATIONS,...VULCAN_VOCATIONS],profiles:OFFICIAL_PROFILES,milestones:OFFICIAL_LEVEL_MILESTONES,vocation:'Vocação'},
+ vulcan:{label:'Vulcan v6',vocations:VULCAN_VOCATIONS,profiles:VULCAN_PROFILE_ABILITIES,milestones:VULCAN_LEVEL_MILESTONES,vocation:'Vocação'},
+ static:{label:'Static et al.',vocations:OCCUPATIONS,profiles:PROFILES,milestones:LEVEL_MILESTONES,vocation:'Ocupação'}
+});
+function rulesOf(c){return RULESETS[c.ruleset]||RULESETS.static;}
+function choiceCatalog(c,kind){return kind==='profile'?rulesOf(c).profiles:kind==='career'?(isOfficial(c)?OFFICIAL_OCCUPATIONS:[]):rulesOf(c).vocations;}
 let choiceDialog=''; // Seletor visual de Perfil ou Vocação/Ocupação; sem alterar os dados até escolher.
 const UI_SIZE_KEY='ficha-op2-comunidade/v1/interface-size';
 const UI_SIZES=Object.freeze({compact:{label:'Compacta',width:760,height:650,zoom:.79},medium:{label:'Média',width:960,height:760,zoom:.89},large:{label:'Ampla',width:1150,height:820,zoom:1}});
@@ -117,7 +128,7 @@ function tryLoad(){
     folders=normalizeFolderCollection(data?.folders,characters);
     currentId=localStorage.getItem(`${STORAGE_KEY}/active`)||'';
   }catch(err){console.warn('Não foi possível abrir fichas locais',err);}
-  if(!characters.length)characters=[makeCharacter('Novo agente')];
+  if(!characters.length)characters=[makeCharacter('Novo agente','oficial')];
   if(!characters.some(c=>c.id===currentId))currentId=characters[0].id;
 }
 function save(){
@@ -166,7 +177,8 @@ function vocationName(v,c){return v?.id==='adestrador'?(String(c.vocationAnimalN
 function vocationAnimalField(v,c){return v?.id==='adestrador'?fld('Nome do parceiro animal','vocationAnimalName',c.vocationAnimalName,'maxlength="80" placeholder="Ex.: Trovão"'):'';}
 // Controles das vocações de risco: barra de Domínio (Possuído) e trauma permanente (Traumatizado).
 function vocationControls(v,c,d){
- if(c.ruleset!=='vulcan')return '';
+ if(c.ruleset==='static')return '';
+ if(v?.official)return officialVocationControls(v,c);
  if(v?.id==='possuido'){
   const max=dominioCapacity(c),filled=Math.min(max,c.resources.dominio);
   return `<div class="op-impeto-control op-dominio-control" role="group" aria-label="Domínio: ${filled} de ${max} espaços preenchidos">${Array.from({length:max},(_,i)=>`<button type="button" class="${i<filled?'active':''}" data-pip="dominio" data-value="${i+1}" aria-label="Domínio ${i+1} de ${max}" title="Domínio ${i+1} de ${max}"></button>`).join('')}</div>${filled>=max?'<div class="op-vocation-alert" role="status"><strong>A entidade assumiu o controle.</strong> O mestre controla o personagem por uma rodada.<button type="button" class="btn tiny" data-action="dominio-reset">Encerrar e zerar</button></div>':''}`;
@@ -176,6 +188,13 @@ function vocationControls(v,c,d){
   return `<label class="input-group"><span>Trauma permanente</span><select data-bind="vocationTrauma">${options(PERMANENT_TRAUMAS.map(t=>({value:t.id,name:t.name})),c.vocationTrauma,'Escolha um trauma')}</select></label>${trauma?`<p class="op-trauma-effect">${esc(trauma.description)}</p>`:''}<div class="op-vocation-state ${active?'is-active':''}" role="status">${active?'NO LIMITE: +1 passo em todos os testes':`Ativa com ${Math.floor(d.pdMax/2)} PD ou menos`}</div>`;
  }
  return '';
+}
+// Escolhas das vocações oficiais (atributo, tipo de arma, perícia) e o efeito no patamar atual.
+function officialVocationControls(v,c){
+ const pick=v.id==='focado'?['Atributo escolhido','vocationOption',[['fisico','Físico'],['mente','Mente'],['emocao','Emoção']],c.vocationOption]:
+  v.id==='marcial'?['Proficiência escolhida','vocationOption',[['historicas','Armas históricas'],['taticas','Armas táticas']],c.vocationOption]:
+  v.id==='perito'?['Perícia escolhida','vocationSkillChoice',c.skills.map(s=>[s.id,skillLabel(s)]),c.vocationSkillChoice]:null;
+ return `${pick?`<label class="input-group"><span>${pick[0]}</span><select data-bind="${pick[1]}">${options(pick[2].map(([value,name])=>({value,name})),pick[3],'Escolher')}</select></label>`:''}<div class="op-vocation-state is-active" role="status">${esc(officialVocationStatus(c))}</div>`;
 }
 function makeAvatar(c){const src=portraitSource(c.identity.avatar||c.identity.portrait);return src?`<img class="character-avatar" alt="Miniatura de ${esc(c.identity.name)}" src="${esc(src)}" referrerpolicy="no-referrer"/>`:`<span class="character-monogram">${esc(c.identity.name.trim().charAt(0)||'?')}</span>`;}
 const folderSvg='<svg class="folder-graphic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A2 2 0 0 1 5 4.5h5l2.4 2.6H19a2 2 0 0 1 2 2v9A2 2 0 0 1 19 20H5a2 2 0 0 1-2-2Z"/></svg>';
@@ -195,11 +214,11 @@ function renderCharacterList(selected){
  return `<section class="folder-group root-folder"><div class="folder-group-title root-folder-title folder-drop-target" data-drop-folder=""><span>◇ Sem pasta <small>(${loose.length})</small></span><span class="folder-root-hint">Solte aqui para retirar da pasta</span></div>${loose.map(renderChar).join('')}</section>${renderTree()}`;
 }
 function renderSelectedAbilities(c){
- const selected=c.ruleset==='vulcan'?VULCAN_TALENTS.filter(t=>c.vulcanTalents.includes(t.id)&&t.profile===c.profile):LEVEL_ABILITIES.filter(t=>c.chosenAbilities.includes(t.id)&&t.profile===c.profile);
- const v=c.ruleset==='vulcan'?getVulcanVocation(c.occupation):null;
+ const selected=c.ruleset!=='static'?VULCAN_TALENTS.filter(t=>c.vulcanTalents.includes(t.id)&&t.profile===c.profile):LEVEL_ABILITIES.filter(t=>c.chosenAbilities.includes(t.id)&&t.profile===c.profile);
+ const v=c.ruleset!=='static'?getVulcanVocation(c.occupation):null;
  const enhancements=[];
  if(c.vulcanUpgrades.includes('vocacao')&&v?.upgrade&&!v.upgrade.includes('não informado'))enhancements.push({name:`${vocationUpgradeLabel(v)} · ${v.ability}`,description:v.upgrade});
- if(c.vulcanUpgrades.includes('perfil')&&c.profile!=='executor')enhancements.push({name:'Aprimoramento do perfil',description:VULCAN_PROFILE_ABILITIES.find(p=>p.id===c.profile)?.upgrade||''});
+ if(!isOfficial(c)&&c.vulcanUpgrades.includes('perfil')&&c.profile!=='executor')enhancements.push({name:'Aprimoramento do perfil',description:VULCAN_PROFILE_ABILITIES.find(p=>p.id===c.profile)?.upgrade||''});
  for(const talent of selected)if(c.vulcanUpgrades.includes(talent.id))enhancements.push({name:`Aprimoramento · ${talent.name}`,description:talent.upgrade});
  const all=[...selected,...enhancements,...c.customAbilities.filter(a=>a.name?.trim())];
  return all.length?`<div class="op-quick-block"><h3>HABILIDADES ESCOLHIDAS ${sectionEditButton('abilities','habilidades escolhidas')}</h3><div class="op-quick-list">${all.map(a=>`<article class="op-quick-item"><strong>${esc(a.name||'Habilidade')}</strong>${sectionEditButton('abilities','habilidade')}<p>${esc(a.description||'')}</p></article>`).join('')}</div></div>`:'';
@@ -236,7 +255,18 @@ function openAvatarCrop(){
 
 function rulesNote(text){return `<span class="op-inline-rule" tabindex="0" role="note" aria-label="${esc(text)}" data-note="${esc(text)}">?</span>`;}
 function sectionEditButton(section,label){return editingSheet?`<button type="button" class="op-inline-edit" data-action="inline-editor-open" data-section="${section}" title="Editar ${esc(label)} sem sair da ficha" aria-label="Editar ${esc(label)}">✎</button>`:'';}
+/** De onde vêm os PV e PD na regra oficial. */
+function officialResourceText(c,d,kind){
+ const pv=kind==='pv',attr=pv?`Físico ${c.attributes.fisico}`:`Emoção ${c.attributes.emocao}`,extra=pv?d.pvOccupation:d.pdOccupation,adjust=pv?d.pvBonus:d.pdBonus;
+ const signed=n=>`${n>0?'+':'−'} ${Math.abs(n)}`;
+ return `${attr} + ${d.nature[kind]} × nível ${d.level}${extra?` ${signed(extra)} da vocação`:''}${adjust?` ${signed(adjust)} de ajuste`:''}`;
+}
+function officialResourceFields(c,d){
+ return `<div class="form-grid">${numfld('PV atuais','resources.pvCurrent',c.resources.pvCurrent)}${numfld('Ajuste manual de PV','resources.pvBonus',c.resources.pvBonus,-999,999)}${numfld('PD atuais','resources.pdCurrent',c.resources.pdCurrent)}${numfld('Ajuste manual de PD','resources.pdBonus',c.resources.pdBonus,-999,999)}</div>
+ <p class="hint">PV máximo ${d.pvMax}: ${esc(officialResourceText(c,d,'pv'))}. PD máximo ${d.pdMax}: ${esc(officialResourceText(c,d,'pd'))}. Natureza ${esc(d.nature.name.toLowerCase())}: ${d.nature.pv} PV e ${d.nature.pd} PD por nível. Use o ajuste para poderes, lesões e traumas que mudam o máximo.</p>`;
+}
 function renderQuickResourceEditor(c,d){
+ if(isOfficial(c))return `<div class="stack"><section class="panel"><div class="panel-header"><div><span class="kicker">RECURSOS</span><h2>PV e PD</h2></div></div>${officialResourceFields(c,d)}<button class="btn tiny" type="button" data-action="reset-current">Preencher PV e PD</button></section></div>`;
  return `<div class="stack"><section class="panel"><div class="panel-header"><div><span class="kicker">RECURSOS</span><h2>PV e PD</h2></div></div><div class="form-grid">${numfld('PV atuais','resources.pvCurrent',c.resources.pvCurrent)}${numfld('PV extras de progressão','resources.pvExtra',c.resources.pvExtra)}${numfld('PD atuais','resources.pdCurrent',c.resources.pdCurrent)}${numfld('PD extras de progressão','resources.pdExtra',c.resources.pdExtra)}</div>${progressLine('Pontos de recurso disponíveis',d.unassigned,d.pool)}<p class="hint">PV: Físico + Atletismo + pontos distribuídos. PD: Emoção + Disciplina + pontos distribuídos. 3 pontos por nível para dividir livremente entre PV e PD.</p><button class="btn tiny" type="button" data-action="reset-current">Preencher PV e PD</button></section></div>`;
 }
 function renderInlineEditor(c,d,occ,profile){
@@ -247,7 +277,7 @@ function renderInlineEditor(c,d,occ,profile){
  return `<div class="op-inline-shade"><section role="dialog" aria-modal="true" aria-label="Editar ${titles[inlineEditor]}" data-inline-section="${inlineEditor}" class="op-inline-dialog"><header class="op-inline-dialog-head"><div><span class="kicker">EDIÇÃO NA FICHA</span><h2>${titles[inlineEditor]}</h2></div><button type="button" class="btn quiet" data-action="inline-editor-close" aria-label="Voltar à ficha">✓ Voltar à ficha</button></header><div class="op-inline-dialog-content">${contents[inlineEditor]()}</div></section></div>`;
 }
 function renderMilestoneJournal(c){
- const steps=c.ruleset==='vulcan'?VULCAN_LEVEL_MILESTONES:LEVEL_MILESTONES;
+ const steps=rulesOf(c).milestones;
  return `<section class="panel"><div class="panel-header"><div><span class="kicker">PROGRESSÃO</span><h2>Marcos por nível</h2></div></div><div class="milestones">${Array.from({length:10},(_,i)=>i+1).map(level=>`<div class="milestone ${level<=c.level?'reached':''}"><strong>${level}</strong><span>${esc(steps[level]||'Início da jornada')}</span></div>`).join('')}</div></section>`;
 }
 function dieMark(sides, extra = '') {
@@ -268,22 +298,23 @@ function renderDossier(c,d,occ,profile){
  const portrait=portraitSource(c.identity.portrait);
  const art=portrait?`<img src="${esc(portrait)}" alt="Retrato do personagem" class="dossier-portrait-image" referrerpolicy="no-referrer"/>`:`<div class="dossier-portrait-fallback"><span class="op-silhouette">✧</span><strong>${esc(c.identity.name.slice(0,1)||'?')}</strong><small>ADICIONE UM RETRATO</small></div>`;
  const profileOptions=PROFILES.map(p=>({value:p.id,name:p.name}));
-  const occOptions=(c.ruleset==='vulcan'?VULCAN_VOCATIONS:OCCUPATIONS).map(o=>({value:o.id,name:o.name+(o.wip?' (em desenvolvimento)':(o.stars?' *':''))}));
+  const official=isOfficial(c),career=official?getOfficialOccupation(c.career):null,vocationLabel=rulesOf(c).vocation;
+  const occOptions=rulesOf(c).vocations.map(o=>({value:o.id,name:o.name+(o.wip?' (em desenvolvimento)':(o.stars?' *':''))}));
  const sampleSkills=c.skills;
  const basics=[['fisico','FÍSICO'],['mente','MENTE'],['emocao','EMOÇÃO']];
  return `<section class="dossier op-sheet" aria-label="Ficha do personagem">
   <div class="op-edge op-edge-top" aria-hidden="true"></div>
   <header class="op-heading">
    <div class="op-heading-name"><span class="dossier-title-kicker">ARQUIVO DE AGENTES · EDIÇÃO DE FÃ</span><textarea class="case-sheet-name" aria-label="Nome do personagem" data-bind="identity.name" placeholder="NOME DO AGENTE" rows="2" maxlength="100">${esc(c.identity.name)}</textarea></div>
-   <div class="op-heading-meta"><div class="op-heading-select"><span>PERFIL</span><button class="op-choice-current" type="button" data-action="choice-open" data-choice-kind="profile" aria-haspopup="dialog" title="Ver descrições e escolher perfil">${esc(profile?.name||'Escolher perfil')} <span aria-hidden="true">▾</span></button><select class="op-choice-backing" tabindex="-1" aria-hidden="true" data-bind="profile">${options(profileOptions,c.profile,'Escolher perfil')}</select></div><span class="op-heading-dot">•</span><div class="op-heading-select"><span>${c.ruleset==='vulcan'?'VOCAÇÃO':'OCUPAÇÃO'}</span><button class="op-choice-current" type="button" data-action="choice-open" data-choice-kind="occupation" aria-haspopup="dialog" title="Ver descrições, poderes e escolher ${c.ruleset==='vulcan'?'vocação':'ocupação'}">${esc(occ?.name||(c.ruleset==='vulcan'?'Escolher vocação':'Escolher ocupação'))} <span aria-hidden="true">▾</span></button><select class="op-choice-backing" tabindex="-1" aria-hidden="true" data-bind="occupation">${options(occOptions,c.occupation,c.ruleset==='vulcan'?'Escolher vocação':'Escolher ocupação')}</select></div><span class="op-heading-dot">•</span><label class="op-level">NÍVEL <input aria-label="Nível" type="number" data-bind="level" min="1" max="10" value="${c.level}"/></label></div>
+   <div class="op-heading-meta"><div class="op-heading-select"><span>PERFIL</span><button class="op-choice-current" type="button" data-action="choice-open" data-choice-kind="profile" aria-haspopup="dialog" title="Ver descrições e escolher perfil">${esc(profile?.name||'Escolher perfil')} <span aria-hidden="true">▾</span></button><select class="op-choice-backing" tabindex="-1" aria-hidden="true" data-bind="profile">${options(profileOptions,c.profile,'Escolher perfil')}</select></div><span class="op-heading-dot">•</span><div class="op-heading-select"><span>${vocationLabel.toUpperCase()}</span><button class="op-choice-current" type="button" data-action="choice-open" data-choice-kind="occupation" aria-haspopup="dialog" title="Ver descrições, poderes e escolher ${vocationLabel.toLowerCase()}">${esc(occ?.name||`Escolher ${vocationLabel.toLowerCase()}`)} <span aria-hidden="true">▾</span></button><select class="op-choice-backing" tabindex="-1" aria-hidden="true" data-bind="occupation">${options(occOptions,c.occupation,`Escolher ${vocationLabel.toLowerCase()}`)}</select></div>${official?`<span class="op-heading-dot">•</span><div class="op-heading-select"><span>OCUPAÇÃO</span><button class="op-choice-current" type="button" data-action="choice-open" data-choice-kind="career" aria-haspopup="dialog" title="Ver atributos, perícias, PV e PD de cada ocupação">${esc(career?.name||'Escolher ocupação')} <span aria-hidden="true">▾</span></button></div>`:''}<span class="op-heading-dot">•</span><label class="op-level">NÍVEL <input aria-label="Nível" type="number" data-bind="level" min="1" max="10" value="${c.level}"/></label></div>
   </header>
   <div class="op-character-grid">
    <div class="op-column-left">
-    <div class="op-ribbon-line"><div class="op-ribbon">ATRIBUTOS ${sectionEditButton('details','atributos e detalhes')}</div>${rulesNote(`Cada atributo começa em d6, com mais 2 pontos para distribuir; pode reduzir um d6 a d4 para ganhar 1 ponto; aumentos nos níveis 4, 7 e 10.`)}</div>
+    <div class="op-ribbon-line"><div class="op-ribbon">ATRIBUTOS ${sectionEditButton('details','atributos e detalhes')}</div>${rulesNote(official?`A ocupação define os atributos. Dado máximo no patamar ${d.patamar.toLowerCase()}: d${d.limits.attribute}.`:`Cada atributo começa em d6, com mais 2 pontos para distribuir; pode reduzir um d6 a d4 para ganhar 1 ponto; aumentos nos níveis 4, 7 e 10.`)}</div>
     <div class="op-attributes">${basics.map(([id,label])=>`<div class="op-attr-row"><span>${label}</span><select aria-label="Dado de ${label}" data-bind="attributes.${id}">${options(dice,c.attributes[id])}</select><button type="button" class="op-attr-die" data-roll-attr="${id}" data-note="Dado de ${label}: d${c.attributes[id]}. Clique para rolar. Os dados dos atributos influenciam perícias e recursos." title="Rolar d${c.attributes[id]}">${dieMark(c.attributes[id])}</button></div>`).join('')}</div>
-    <div class="op-ribbon-line"><div class="op-ribbon op-ribbon-skills">PERÍCIAS <span class="op-ribbon-extra">${sampleSkills.length}</span>${sectionEditButton('skills','perícias')}</div>${rulesNote(`No nível 1, você recebe 4 + o valor máximo do dado de Mente pontos de treinamento; nos níveis 3, 6 e 9, recebe +6 pontos de treinamento/habilidade. Perícias começam em d4 e o limite inicial é d8. Ao testar uma perícia, a extensão soma o resultado de dois dados: perícia + atributo.`)}</div>
+    <div class="op-ribbon-line"><div class="op-ribbon op-ribbon-skills">PERÍCIAS <span class="op-ribbon-extra">${sampleSkills.length}</span>${sectionEditButton('skills','perícias')}</div>${rulesNote(official?`A ocupação define as perícias treinadas em d6. Nos níveis 3, 6 e 9, você recebe 6 aumentos de passo, mais 1, 2 ou 3 se a Mente for d8, d10 ou d12. Dado máximo no patamar ${d.patamar.toLowerCase()}: d${d.limits.skill}.`:`No nível 1, você recebe 4 + o valor máximo do dado de Mente pontos de treinamento; nos níveis 3, 6 e 9, recebe +6 pontos de treinamento/habilidade. Perícias começam em d4 e o limite inicial é d8. Ao testar uma perícia, a extensão soma o resultado de dois dados: perícia + atributo.`)}</div>
     <div class="op-mini-skills">
-    ${sampleSkills.map(sk=>`<div class="op-mini-skill"><span title="${esc(skillLabel(sk))}">${sk.id==='aptidao'?`<label class="op-aptidao-mini">APTIDÃO <input aria-label="Área de aptidão" placeholder="área" maxlength="60" data-kind="skill" data-item-id="${sk.id}" data-prop="specialty" value="${esc(sk.specialty||'')}"/></label>`:esc(sk.name)}</span><button data-roll-skill="${esc(sk.id)}" data-note="${esc(`${sk.name} (${sk.attribute==='fisico'?'Físico':sk.attribute==='mente'?'Mente':'Emoção'}): dado de treinamento d${sk.die} + dado do atributo d${c.attributes[sk.attribute]}. Clique para rolar.`)}" aria-label="Rolar ${esc(skillLabel(sk))}: d${sk.die} + d${c.attributes[sk.attribute]}">${dieMark(sk.die)} <small>+ d${c.attributes[sk.attribute]}</small></button>${editingSheet?`<select class="op-mini-skill-select" aria-label="Treinamento em ${esc(sk.name)}" title="Alterar dado de treinamento: ${esc(sk.name)}" data-kind="skill" data-item-id="${esc(sk.id)}" data-prop="die">${options(DICE.map(v=>({value:v,name:`d${v}`})),sk.die)}</select>`:''}</div>`).join('')}
+    ${sampleSkills.map(sk=>({sk,die:skillDie(c,sk)})).map(({sk,die})=>`<div class="op-mini-skill"><span title="${esc(skillLabel(sk))}">${sk.id==='aptidao'||sk.isAptitude?`<label class="op-aptidao-mini">APTIDÃO <input aria-label="Área de aptidão" placeholder="área" maxlength="60" data-kind="skill" data-item-id="${sk.id}" data-prop="specialty" value="${esc(sk.specialty||'')}"/></label>`:esc(sk.name)}</span><button data-roll-skill="${esc(sk.id)}" data-note="${esc(`${sk.name} (${sk.attribute==='fisico'?'Físico':sk.attribute==='mente'?'Mente':'Emoção'}): dado de treinamento d${die} + dado do atributo d${c.attributes[sk.attribute]}. Clique para rolar.`)}" aria-label="Rolar ${esc(skillLabel(sk))}: d${die} + d${c.attributes[sk.attribute]}">${dieMark(die)} <small>+ d${c.attributes[sk.attribute]}</small></button>${editingSheet?`<select class="op-mini-skill-select" aria-label="Treinamento em ${esc(sk.name)}" title="Alterar dado de treinamento: ${esc(sk.name)}" data-kind="skill" data-item-id="${esc(sk.id)}" data-prop="die">${options(DICE.map(v=>({value:v,name:`d${v}`})),sk.die)}</select>`:''}</div>`).join('')}
     </div>
     
     <output id="op-last-roll" class="op-last-roll" aria-live="polite">${esc(lastRoll||'Role uma perícia para ver o total aqui.')}</output>
@@ -291,12 +322,12 @@ function renderDossier(c,d,occ,profile){
    <div class="op-portrait-col"><div class="op-portrait-halo"></div><div class="op-portrait-stage">${art}</div><div class="op-portrait-toolbar"><button data-action="portrait-upload">${portrait?'TROCAR RETRATO':'ADICIONAR RETRATO'} ＋</button>${portrait?'<button data-action="avatar-edit">ENQUADRAR MINIATURA ◱</button>':''}</div><div class="op-profile-word">${esc(profile?.name||'SEM PERFIL')}</div></div>
    <div class="op-column-right">
     <div class="op-resources">
-     <div class="op-resource"><div class="op-resource-top"><span class="op-small-ribbon">PV ${sectionEditButton('resources','PV e PD')}</span>${rulesNote(`PV máximo: Físico + Atletismo + pontos distribuídos. Ao editar a ficha, use o lápis para distribuir os pontos. Os quadradinhos registram o PV atual.`)}<input type="number" aria-label="PV atual" data-bind="resources.pvCurrent" min="0" max="9999" value="${c.resources.pvCurrent}"/><strong>/ ${d.pvMax}</strong></div>${resourcePips(c.resources.pvCurrent,d.pvMax,'pv')}</div>
-     <div class="op-resource"><div class="op-resource-top"><span class="op-small-ribbon">PD</span>${rulesNote(`PD máximo: Emoção + Disciplina + pontos distribuídos. 3 pontos por nível são distribuídos entre PV e PD.`)}<input type="number" aria-label="PD atual" data-bind="resources.pdCurrent" min="0" max="9999" value="${c.resources.pdCurrent}"/><strong>/ ${d.pdMax}</strong></div>${resourcePips(c.resources.pdCurrent,d.pdMax,'pd')}</div>
+     <div class="op-resource"><div class="op-resource-top"><span class="op-small-ribbon">PV ${sectionEditButton('resources','PV e PD')}</span>${rulesNote(official?`PV máximo: ${officialResourceText(c,d,'pv')}. Os quadradinhos registram o PV atual.`:`PV máximo: Físico + Atletismo + pontos distribuídos. Ao editar a ficha, use o lápis para distribuir os pontos. Os quadradinhos registram o PV atual.`)}<input type="number" aria-label="PV atual" data-bind="resources.pvCurrent" min="0" max="9999" value="${c.resources.pvCurrent}"/><strong>/ ${d.pvMax}</strong></div>${resourcePips(c.resources.pvCurrent,d.pvMax,'pv')}</div>
+     <div class="op-resource"><div class="op-resource-top"><span class="op-small-ribbon">PD</span>${rulesNote(official?`PD máximo: ${officialResourceText(c,d,'pd')}. Os quadradinhos registram o PD atual.`:`PD máximo: Emoção + Disciplina + pontos distribuídos. 3 pontos por nível são distribuídos entre PV e PD.`)}<input type="number" aria-label="PD atual" data-bind="resources.pdCurrent" min="0" max="9999" value="${c.resources.pdCurrent}"/><strong>/ ${d.pdMax}</strong></div>${resourcePips(c.resources.pdCurrent,d.pdMax,'pd')}</div>
     </div>
-    <div class="op-ability-box"><div class="op-ribbon op-ribbon-small">${sectionEditButton('abilities','habilidades')}${esc(vocationName(occ,c)||(c.ruleset==='vulcan'?'VOCAÇÃO':'OCUPAÇÃO'))}</div><p>${esc(occ?.description||(c.ruleset==='vulcan'?'Escolha uma vocação para ver a habilidade correspondente.':'Escolha uma ocupação para ver a habilidade correspondente.'))}</p>${c.vulcanUpgrades.includes('vocacao')&&occ?.upgrade&&!occ.upgrade.includes('não informado')?`<p class="op-inline-upgrade">${vocationUpgradeLabel(occ).toUpperCase()} ATIVA: ${esc(occ.upgrade)}</p>`:''}${vocationControls(occ,c,d)}</div>
+    <div class="op-ability-box"><div class="op-ribbon op-ribbon-small">${sectionEditButton('abilities','habilidades')}${esc(vocationName(occ,c)||vocationLabel.toUpperCase())}</div><p>${esc(occ?.description||`Escolha uma ${vocationLabel.toLowerCase()} para ver a habilidade correspondente.`)}</p>${c.vulcanUpgrades.includes('vocacao')&&occ?.upgrade&&!occ.upgrade.includes('não informado')?`<p class="op-inline-upgrade">${vocationUpgradeLabel(occ).toUpperCase()} ATIVA: ${esc(occ.upgrade)}</p>`:''}${vocationControls(occ,c,d)}</div>
     <div class="op-ability-box"><div class="op-ribbon op-ribbon-small">${sectionEditButton('abilities','poderes')}${esc(profile?.ability||'HABILIDADE DE PERFIL')}</div><p>${esc(profile?.description||'Escolha um perfil para ver sua habilidade inicial.')}</p>${profile?.id==='executor'?`<div class="op-impeto-control" aria-label="Espaços preenchidos de Ímpeto">${Array.from({length:impetoCapacity(c)},(_,i)=>`<button type="button" class="${i<c.resources.impeto?'active':''}" data-pip="impeto" data-value="${i+1}" title="Ímpeto preenchido ${i+1}"></button>`).join('')}</div>`:''}</div>
-    ${c.ruleset==='vulcan'&&profile?.id==='analista'?`<div class="op-impeto"><div class="op-ribbon op-ribbon-small">ANÁLISE</div><div class="op-impeto-control">${Array.from({length:c.vulcanUpgrades.includes('perfil')?6:4},(_,i)=>`<button type="button" class="${i<c.resources.analise?'active':''}" data-pip="analise" data-value="${i+1}" title="Análise ${i+1}"></button>`).join('')}</div></div>`:''}
+    ${c.ruleset!=='static'&&profile?.id==='analista'?`<div class="op-impeto"><div class="op-ribbon op-ribbon-small">ANÁLISE</div><div class="op-impeto-control">${Array.from({length:!official&&c.vulcanUpgrades.includes('perfil')?6:4},(_,i)=>`<button type="button" class="${i<c.resources.analise?'active':''}" data-pip="analise" data-value="${i+1}" title="Análise ${i+1}"></button>`).join('')}</div></div>`:''}
  ${renderSelectedAbilities(c)}
  ${renderSheetGear(c)}
  <div class="op-right-actions"><button data-action="reset-current" class="op-link-button">Restaurar PV/PD</button></div>
@@ -307,16 +338,17 @@ function renderDossier(c,d,occ,profile){
 }
 function renderRelationsBack(c){
  const rows=Array.isArray(c.relationEntries)?c.relationEntries:[];
+ const official=isOfficial(c),dots=official?3:5,points=official?relationPoints(c):null;
  return `<section class="dossier op-sheet op-relations-back" aria-label="Verso da ficha: relações">
   <div class="op-edge op-edge-top" aria-hidden="true"></div>
-  <header class="op-relations-header"><div><span class="dossier-title-kicker">ARQUIVO DE AGENTES · VERSO DA FICHA</span><h2>RELAÇÕES</h2><p>As pessoas que fazem parte da história de ${esc(c.identity.name||'seu personagem')}.</p></div><span class="relation-counter">${rows.length} ${rows.length===1?'relação':'relações'}</span></header>
+  <header class="op-relations-header"><div><span class="dossier-title-kicker">ARQUIVO DE AGENTES · VERSO DA FICHA</span><h2>RELAÇÕES</h2><p>As pessoas que fazem parte da história de ${esc(c.identity.name||'seu personagem')}.</p></div><span class="relation-counter ${points&&points.spent>points.total?'is-over':''}">${points?`${points.spent} de ${points.total} pontos de relação`:`${rows.length} ${rows.length===1?'relação':'relações'}`}</span></header>
   <div class="op-relations-list">${rows.length?rows.map((r,i)=>`<article class="op-relation-row" data-relation-id="${esc(r.id)}">
     <div class="op-relation-main"><label class="op-relation-ribbon"><span class="sr-only">Nome da pessoa</span><input aria-label="Nome da pessoa da relação ${i+1}" data-kind="relation" data-item-id="${esc(r.id)}" data-prop="name" maxlength="100" placeholder="NOME" value="${esc(r.name)}"/></label>
-     <div class="op-relation-dots" aria-label="Intensidade da relação com ${esc(r.name||'pessoa')} — ${r.rating} de 5">${Array.from({length:5},(_,j)=>`<button class="relation-dot ${j<r.rating?'active':''}" type="button" data-action="relation-rating" data-id="${esc(r.id)}" data-value="${j+1}" aria-pressed="${j<r.rating}" aria-label="Marcar ${j+1} de 5 círculos para ${esc(r.name||'esta pessoa')}"></button>`).join('')}</div>
-     <label class="op-relation-description"><span class="sr-only">Descrição da relação com ${esc(r.name||'pessoa')}</span><textarea data-kind="relation" data-item-id="${esc(r.id)}" data-prop="description" rows="1" maxlength="1000" placeholder="Tipo da relação e observações...">${esc(r.description)}</textarea></label></div>
+     <div class="op-relation-dots" aria-label="Intensidade da relação com ${esc(r.name||'pessoa')} — ${Math.min(dots,r.rating)} de ${dots}">${Array.from({length:dots},(_,j)=>`<button class="relation-dot ${j<r.rating?'active':''}" type="button" data-action="relation-rating" data-id="${esc(r.id)}" data-value="${j+1}" aria-pressed="${j<r.rating}" aria-label="Marcar ${j+1} de ${dots} círculos para ${esc(r.name||'esta pessoa')}"></button>`).join('')}</div>
+     <label class="op-relation-description"><span class="sr-only">Descrição da relação com ${esc(r.name||'pessoa')}</span><textarea data-kind="relation" data-item-id="${esc(r.id)}" data-prop="description" rows="1" maxlength="1000" placeholder="Tipo da relação e observações...">${esc(r.description)}</textarea></label></div>${official?`<div class="op-relation-level"><strong>${RELATION_LEVELS[relationRating(r)].name}</strong><span>${esc(RELATION_LEVELS[relationRating(r)].benefits||'Sem pontos: gaste 1 ponto após uma interação importante para criar o laço.')}</span>${relationRating(r)?`<button type="button" class="btn tiny ${r.used?'':'quiet'}" data-action="relation-used" data-id="${esc(r.id)}" aria-pressed="${r.used?'true':'false'}">${r.used?'✓ Usada nesta missão':'Marcar como usada'}</button>`:''}</div>`:''}
     <div class="op-relation-tools"><button type="button" class="relation-tool" data-action="relation-up" data-id="${esc(r.id)}" ${i===0?'disabled':''} title="Subir relação" aria-label="Subir relação">↑</button><button type="button" class="relation-tool" data-action="relation-down" data-id="${esc(r.id)}" ${i===rows.length-1?'disabled':''} title="Descer relação" aria-label="Descer relação">↓</button><button type="button" class="relation-tool remove" data-action="relation-remove" data-id="${esc(r.id)}" title="Excluir relação" aria-label="Excluir relação">×</button></div>
    </article>`).join(''):'<p class="op-relations-empty">Nenhuma relação cadastrada. Adicione a primeira pessoa abaixo.</p>'}</div>
-  <div class="op-relations-actions"><button type="button" class="btn primary" data-action="relation-add">+ Adicionar relação</button><span>Selecione as bolinhas para marcar de 0 a 5. Toque na última bolinha marcada para zerar.</span></div>
+  <div class="op-relations-actions"><button type="button" class="btn primary" data-action="relation-add">+ Adicionar relação</button><span>${official?'Você tem metade do dado de Emoção em pontos de relação, até 3 por pessoa. Cada relação pode ser invocada uma vez por missão.':'Selecione as bolinhas para marcar de 0 a 5. Toque na última bolinha marcada para zerar.'}</span>${official&&rows.some(r=>r.used)?'<button type="button" class="btn quiet" data-action="relation-mission">Nova missão: liberar relações</button>':''}</div>
 
   <div class="op-sheet-footer"><span>ARQUIVO DE RELAÇÕES</span><span>VERSO DA FICHA · REGISTRO LOCAL</span><span>${esc(c.id.slice(0,6).toUpperCase())}</span></div>
  </section>`;
@@ -324,15 +356,24 @@ function renderRelationsBack(c){
 function renderChoiceDialog(c){
  if(!choiceDialog)return '';
  const profileChoice=choiceDialog==='profile';
- const options=profileChoice?(c.ruleset==='vulcan'?VULCAN_PROFILE_ABILITIES:PROFILES):(c.ruleset==='vulcan'?VULCAN_VOCATIONS:OCCUPATIONS);
- const heading=profileChoice?'Escolher Perfil':c.ruleset==='vulcan'?'Escolher Vocação':'Escolher Ocupação';
- const selected=profileChoice?c.profile:c.occupation;
+ const careerChoice=choiceDialog==='career',official=isOfficial(c);
+ const options=choiceCatalog(c,choiceDialog);
+ const heading=profileChoice?'Escolher Perfil':careerChoice?'Escolher Ocupação':`Escolher ${rulesOf(c).vocation}`;
+ const selected=profileChoice?c.profile:careerChoice?c.career:c.occupation;
+ const step=['profile','occupation','career'].indexOf(choiceDialog)+1,guided=creationGuide&&official;
+ const intro=!official?'Leia a descrição e a habilidade antes de escolher. As regras e os pré-requisitos permanecem os mesmos.':profileChoice?'Como você pensa e age diante de um problema. O perfil dá uma habilidade.':careerChoice?'Seu papel na sociedade. A ocupação define atributos, perícias, PV e PD.':'Aquilo que você faz bem. A vocação dá uma habilidade.';
+ const attrDice=o=>`Físico d${o.attributes.fisico} · Mente d${o.attributes.mente} · Emoção d${o.attributes.emocao}`;
  const skillNames=new Map(c.skills.map(skill=>[skill.id,skill.name]));
- return `<div class="op-choice-shade" role="presentation"><section class="op-choice-dialog" role="dialog" aria-modal="true" aria-labelledby="op-choice-heading" aria-describedby="op-choice-intro"><header class="op-choice-header"><div><span class="kicker">CRIAÇÃO DO PERSONAGEM</span><h2 id="op-choice-heading">${heading}</h2><p id="op-choice-intro">Leia a descrição e a habilidade antes de escolher. As regras e os pré-requisitos permanecem os mesmos.</p></div><button type="button" class="btn quiet" data-action="choice-close" aria-label="Fechar seleção">✕ Fechar</button></header><div class="op-choice-list">${options.map(option=>{
+ return `<div class="op-choice-shade" role="presentation"><section class="op-choice-dialog" role="dialog" aria-modal="true" aria-labelledby="op-choice-heading" aria-describedby="op-choice-intro"><header class="op-choice-header"><div><span class="kicker">CRIAÇÃO DO PERSONAGEM${guided?` · PASSO ${step} DE 3`:''}</span><h2 id="op-choice-heading">${heading}</h2><p id="op-choice-intro">${intro}</p></div><button type="button" class="btn quiet" data-action="choice-close" aria-label="Fechar seleção">✕ ${guided?'Preencher depois':'Fechar'}</button></header><div class="op-choice-list">${options.map((option,index)=>{
+  const group=official&&!profileChoice&&!careerChoice&&(index===0?`<h3 class="op-choice-group">Vocações oficiais <small>${OFFICIAL_SOURCE}</small></h3>`:index===OFFICIAL_VOCATIONS.length?'<h3 class="op-choice-group">Vocações da mesa <small>homebrews, com aprovação do mestre</small></h3>':'')||'';
+  if(careerChoice){
+   const chosen=selected===option.id,nature=NATURES[option.nature],trained=[...option.aptitudes.map(a=>`Aptidão (${a})`),...option.skills.map(id=>skillNames.get(id)||id)];
+   return `<article class="op-choice-card ${chosen?'is-selected':''}"><div class="op-choice-card-header"><div><h3>${esc(option.name)}</h3><span class="op-choice-requirement">${attrDice(option)}</span></div><button type="button" class="btn ${chosen?'quiet':'primary'}" data-action="choice-select" data-choice-kind="career" data-choice-id="${esc(option.id)}" ${chosen?'disabled':''}>${chosen?'✓ Escolhido':'Escolher'}</button></div><div class="op-choice-card-detail"><p>${esc(option.description)}</p><p><strong>PV ${option.attributes.fisico+nature.pv} · PD ${option.attributes.emocao+nature.pd}</strong> no nível 1. Natureza ${nature.name.toLowerCase()}: +${nature.pv} PV e +${nature.pd} PD por nível.</p><p><strong>Perícias em d6:</strong> ${esc(trained.join(', '))}.</p></div></article>`;
+  }
   const active=selected===option.id;
   const requirement=option.skill?(option.skill==='escolha'?'Escolha uma perícia':skillNames.get(option.skill)||option.skill):'';
   const upgrade=option.upgrade&&!/não informado/i.test(option.upgrade)?option.upgrade:'';
-  return `<article class="op-choice-card ${active?'is-selected':''}"><div class="op-choice-card-header"><div><h3>${esc(option.name)}</h3>${requirement?`<span class="op-choice-requirement">Pré-requisito: ${esc(requirement)}${option.specialty?` (${esc(option.specialty)})`:''}</span>`:''}</div><button type="button" class="btn ${active?'quiet':'primary'}" data-action="choice-select" data-choice-kind="${choiceDialog}" data-choice-id="${esc(option.id)}" ${active?'disabled':''}>${active?'✓ Escolhido':'Escolher'}</button></div><div class="op-choice-card-detail">${option.ability?`<strong>Habilidade · ${esc(option.ability)}</strong>`:''}<p>${esc(option.description||'Descrição ainda não definida.')}</p>${upgrade?`<div class="op-choice-upgrade"><strong>${profileChoice?'Aprimoramento':'Evolução / Aprimoramento'}</strong><p>${esc(upgrade)}</p></div>`:''}</div></article>`;
+  return `${group}<article class="op-choice-card ${active?'is-selected':''}"><div class="op-choice-card-header"><div><h3>${esc(option.name)}</h3>${requirement?`<span class="op-choice-requirement">Pré-requisito: ${esc(requirement)}${option.specialty?` (${esc(option.specialty)})`:''}</span>`:''}</div><button type="button" class="btn ${active?'quiet':'primary'}" data-action="choice-select" data-choice-kind="${choiceDialog}" data-choice-id="${esc(option.id)}" ${active?'disabled':''}>${active?'✓ Escolhido':'Escolher'}</button></div><div class="op-choice-card-detail">${option.ability?`<strong>Habilidade · ${esc(option.ability)}</strong>`:''}<p>${esc(option.description||'Descrição ainda não definida.')}</p>${upgrade?`<div class="op-choice-upgrade"><strong>${profileChoice?'Aprimoramento':'Evolução / Aprimoramento'}</strong><p>${esc(upgrade)}</p></div>`:''}</div></article>`;
  }).join('')}</div></section></div>`;
 }
 function render(){
@@ -340,7 +381,7 @@ function render(){
  if(gmActive||gmTokenId){showGM();return;}
  const previousEditor=root.querySelector('.op-inline-dialog[data-inline-section]');
  const editorScroll=previousEditor?.dataset.inlineSection===inlineEditor?previousEditor.querySelector('.op-inline-dialog-content')?.scrollTop||0:0;
- const c=current();const d=derive(c);const occ=(c.ruleset==='vulcan'?VULCAN_VOCATIONS:OCCUPATIONS).find(o=>o.id===c.occupation);const profile=(c.ruleset==='vulcan'?VULCAN_PROFILE_ABILITIES:PROFILES).find(p=>p.id===c.profile);
+ const c=current();const d=derive(c);const occ=rulesOf(c).vocations.find(o=>o.id===c.occupation);const profile=rulesOf(c).profiles.find(p=>p.id===c.profile);
  const unverifiedWarning=gmBridge.state.role==='UNVERIFIED'&&gmBridge.state.embedded?`<span class="access-warning" role="status" title="${esc(gmBridge.state.error||'O SDK do Owlbear não confirmou seu papel. O acesso administrativo foi bloqueado por segurança.')}">Acesso do Owlbear não validado</span><button type="button" class="btn quiet" data-action="gm-retry" title="Consultar novamente o papel GM/PLAYER no Owlbear">Reconectar</button>`:'';
  root.innerHTML=`<div class="app-shell theme-${esc(c.profile||'neutral')}" data-ui-size="${uiSize}">
  <header class="topbar"><div class="brand"><div><strong>ARQUIVO DE AGENTES</strong><small>Ficha OP II · não oficial</small></div></div>
@@ -348,11 +389,11 @@ function render(){
  <div class="workspace"><aside class="sidebar"><div class="sidebar-title"><span>PERSONAGENS <span class="counter">${characters.length}</span></span><div class="side-create-controls"><button class="btn tiny" data-action="add-folder" title="Criar pasta">+ Pasta</button><button class="btn square" data-action="new" title="Criar ficha">+</button></div></div>
  <div class="character-list">${renderCharacterList(c)}</div>
  <div class="side-bottom"><span class="offline-dot"></span><strong>Modo local</strong><p>As fichas ficam neste navegador. Use o backup JSON para levá-las a outro dispositivo.</p><button class="btn side-backup" data-action="export-current">Exportar esta ficha</button></div></aside>
- <main class="main"><div class="dossier-actions"><span class="kicker">FICHA PERSONALIZÁVEL</span><div class="head-actions"><button type="button" class="btn quiet sheet-flip-button" data-action="flip-sheet" aria-label="${sheetSide==='front'?'Virar ficha para Relações':'Voltar para frente da ficha'}">${sheetSide==='front'?'↻ Relações (verso)':'↶ Voltar à ficha'}</button><label class="move-folder-field">Pasta <select aria-label="Mover personagem para pasta" data-move-folder><option value="">Sem pasta</option>${folderChoices(folders).map(f=>`<option value="${esc(f.id)}" ${c.folder===f.id?'selected':''}>${esc(f.label)}</option>`).join('')}</select></label>${sheetSide==='front'?`<button class="btn primary sheet-edit-toggle" type="button" data-action="toggle-edit" aria-expanded="${editingSheet?'true':'false'}" aria-controls="sheet-edit-panels">${editingSheet?'✓ Concluir edição':'✎ Editar ficha'}</button>`:''}<button class="btn quiet" data-action="duplicate">Duplicar</button><button class="btn quiet danger-text" data-action="delete">Excluir</button></div></div>
+ <main class="main"><div class="dossier-actions"><span class="kicker">REGRAS: ${esc(rulesOf(c).label.toUpperCase())}</span>${isOfficial(c)?'':'<button type="button" class="btn quiet" data-action="use-official" title="Recalcula esta ficha pelo Playtest Gamma. Dá para voltar em Detalhes e regras.">Usar regras oficiais</button>'}<div class="head-actions"><button type="button" class="btn quiet sheet-flip-button" data-action="flip-sheet" aria-label="${sheetSide==='front'?'Virar ficha para Relações':'Voltar para frente da ficha'}">${sheetSide==='front'?'↻ Relações (verso)':'↶ Voltar à ficha'}</button><label class="move-folder-field">Pasta <select aria-label="Mover personagem para pasta" data-move-folder><option value="">Sem pasta</option>${folderChoices(folders).map(f=>`<option value="${esc(f.id)}" ${c.folder===f.id?'selected':''}>${esc(f.label)}</option>`).join('')}</select></label>${sheetSide==='front'?`<button class="btn primary sheet-edit-toggle" type="button" data-action="toggle-edit" aria-expanded="${editingSheet?'true':'false'}" aria-controls="sheet-edit-panels">${editingSheet?'✓ Concluir edição':'✎ Editar ficha'}</button>`:''}<button class="btn quiet" data-action="duplicate">Duplicar</button><button class="btn quiet danger-text" data-action="delete">Excluir</button></div></div>
  ${sheetSide==='front'?renderDossier(c,d,occ,profile):renderRelationsBack(c)}
  ${sheetSide==='front'?`<section id="sheet-edit-panels" class="sheet-edit-panels op-journal" aria-label="Diário e progressão do personagem"><div class="op-journal-heading"><span class="kicker">DIÁRIO DO PERSONAGEM</span><h2>História, anotações e marcos</h2><p>Esta área está sempre disponível, mesmo fora do modo de edição. Para alterar atributos, recursos, perícias, poderes e itens, use os lápis na ficha acima ao ativar a edição.</p></div><div class="op-journal-grid">${renderNotes(c)}${renderMilestoneJournal(c)}</div></section>`:''}
  ${sheetSide==='front'?renderInlineEditor(c,d,occ,profile):''}
- <footer class="legal">Este é um conteúdo não oficial, publicado sob a Licença da Comunidade de Ordem Paranormal. Contém material gerado por inteligência artificial. <a href="https://ordemparanormal.com.br/licenca" target="_blank" rel="noopener noreferrer">Licença da Comunidade</a>. ${c.ruleset==='vulcan'?'Criação e equipamentos: Homebrews de Ordem II — Vulcan v6 (09/11/2026).':'Regras: Teorias e Homebrews — Static, Ojimo, Portill e Vescose.'}</footer>
+ <footer class="legal">Este é um conteúdo não oficial, publicado sob a Licença da Comunidade de Ordem Paranormal. Contém material gerado por inteligência artificial. <a href="https://ordemparanormal.com.br/licenca" target="_blank" rel="noopener noreferrer">Licença da Comunidade</a>. ${isOfficial(c)?`Regras de criação: ${OFFICIAL_SOURCE} de Ordem Paranormal RPG II. Catálogo de itens, talentos e vocações da mesa: homebrews.`:c.ruleset==='vulcan'?'Criação e equipamentos: Homebrews de Ordem II — Vulcan v6 (09/11/2026).':'Regras: Teorias e Homebrews — Static, Ojimo, Portill e Vescose.'}</footer>
  </main></div><div id="notice" class="notice" role="status"></div>${renderCropModal()}${renderFolderDialog()}${renderChoiceDialog(c)}</div>`;
  if(avatarCrop)drawAvatarCrop();
  if(editorScroll){const scroller=root.querySelector('.op-inline-dialog-content');if(scroller)scroller.scrollTop=editorScroll;}
@@ -437,23 +478,24 @@ function renderOverview(c,d,occ,profile){
  return `<div class="columns"><div class="stack"><section class="panel"><div class="panel-header"><div><span class="kicker">DETALHES</span><h2>Informações complementares</h2></div></div>
  <div class="form-grid">${fld('Jogador','identity.player',c.identity.player)}${fld('Idade (opcional)','identity.age',c.identity.age)}${fld('Aparência','identity.appearance',c.identity.appearance)}${fld('URL alternativa do retrato','identity.portrait',c.identity.portrait.startsWith('data:')?'':c.identity.portrait,'placeholder="https://... (opcional)"')}</div>
  <p class="hint">A imagem central pode ser enviada diretamente do computador. Campos desta área servem para detalhar o personagem.</p>
- <div class="rule-selection"><label class="input-group"><span>Regras de criação desta ficha</span><select data-bind="ruleset"><option value="vulcan" ${c.ruleset==='vulcan'?'selected':''}>Vulcan v6 · 09/11/2026</option><option value="static" ${c.ruleset==='static'?'selected':''}>Static et al. · ficha antiga</option></select></label><p class="hint">Novos personagens usam Vulcan. Fichas antigas mantêm as regras anteriores; trocar o conjunto de regras altera os cálculos sugeridos, mas não apaga os campos.</p></div></section>
+ <div class="rule-selection"><label class="input-group"><span>Regras de criação desta ficha</span><select data-bind="ruleset"><option value="oficial" ${isOfficial(c)?'selected':''}>Oficial · Playtest Gamma v1.0</option><option value="vulcan" ${c.ruleset==='vulcan'?'selected':''}>Vulcan v6 · 09/11/2026</option><option value="static" ${c.ruleset==='static'?'selected':''}>Static et al. · ficha antiga</option></select></label><p class="hint">Novos personagens usam as regras oficiais. Fichas antigas mantêm as regras anteriores; trocar o conjunto de regras altera os cálculos sugeridos, mas não apaga os campos.</p></div></section>
  <section class="panel"><div class="panel-header"><div><span class="kicker">ATRIBUTOS</span><h2>Dados do personagem</h2></div>${tag('d4 → d12','soft')}</div>
  <div class="attributes">${[['fisico','Físico'],['emocao','Emoção'],['mente','Mente']].map(([id,label])=>`<div class="attribute"><span>${label}</span><div class="attribute-control"><select data-bind="attributes.${id}">${options(dice,c.attributes[id])}</select><button class="roll-btn" data-roll-attr="${id}" title="Rolar d${c.attributes[id]}">Rolar</button></div></div>`).join('')}</div>
- ${progressLine(c.ruleset==='vulcan'?'Pontos de atributo — Vulcan':'Pontos de atributo (cálculo teórico)',d.attrLeft,d.attrBudget)}
- ${d.attrLeft<0?'<p class="warning">Atenção: alocação de atributos acima da sugestão para este nível.</p>':''}
- ${c.ruleset==='vulcan'?'':`<p class="hint">Static: d6 inicial, 1 ponto para distribuir; pode reduzir um atributo a d4; aumentos nos níveis 2, 5 e 8.</p>`}
+ ${isOfficial(c)?`<p class="hint">A ocupação define os atributos. No patamar ${esc(d.patamar.toLowerCase())}, o máximo é d${d.limits.attribute}.</p>${Object.values(c.attributes).some(n=>n>d.limits.attribute)?`<p class="warning">Há atributo acima de d${d.limits.attribute}, o máximo do patamar.</p>`:''}`:progressLine(c.ruleset==='vulcan'?'Pontos de atributo — Vulcan':'Pontos de atributo (cálculo teórico)',d.attrLeft,d.attrBudget)}
+ ${d.attrLeft<0&&!isOfficial(c)?'<p class="warning">Atenção: alocação de atributos acima da sugestão para este nível.</p>':''}
+ ${c.ruleset!=='static'?'':`<p class="hint">Static: d6 inicial, 1 ponto para distribuir; pode reduzir um atributo a d4; aumentos nos níveis 2, 5 e 8.</p>`}
  </section></div>
  <div class="stack"><section class="panel resource"><div class="panel-header"><div><span class="kicker">SOBREVIVÊNCIA</span><h2>Vida & Determinação</h2></div><button class="btn tiny" data-action="reset-current">Preencher atuais</button></div>
- <div class="resource-row"><div class="resource-label"><strong>Pontos de Vida</strong><span>Físico d${c.attributes.fisico} + Atletismo d${c.skills.find(s=>s.id==='atletismo')?.die||4}${d.pvOccupation?` · Ocupação +${d.pvOccupation}`:''}</span></div><div class="resource-max"><strong>${d.pvMax}</strong><span>máx.</span></div></div>
+ ${isOfficial(c)?officialResourceFields(c,d):`<div class="resource-row"><div class="resource-label"><strong>Pontos de Vida</strong><span>Físico d${c.attributes.fisico} + Atletismo d${c.skills.find(s=>s.id==='atletismo')?.die||4}${d.pvOccupation?` · Ocupação +${d.pvOccupation}`:''}</span></div><div class="resource-max"><strong>${d.pvMax}</strong><span>máx.</span></div></div>
  <div class="form-grid tight">${numfld('PV atuais','resources.pvCurrent',c.resources.pvCurrent)}${numfld('PV extras distribuídos','resources.pvExtra',c.resources.pvExtra)}</div>
  <div class="resource-row second"><div class="resource-label"><strong>Pontos de Determinação</strong><span>Emoção d${c.attributes.emocao} + Disciplina d${c.skills.find(s=>s.id==='disciplina')?.die||4}${d.pdOccupation?` · ${d.isVulcan?'Vocação':'Ocupação'} ${d.pdOccupation>0?'+':'–'}${Math.abs(d.pdOccupation)}`:''}</span></div><div class="resource-max"><strong>${d.pdMax}</strong><span>máx.</span></div></div>
  <div class="form-grid tight">${numfld('PD atuais','resources.pdCurrent',c.resources.pdCurrent)}${numfld('PD extras distribuídos','resources.pdExtra',c.resources.pdExtra)}</div>
  ${progressLine('Pontos de recursos para distribuir*',d.unassigned,d.pool)}
  ${d.unassigned<0?'<p class="warning">Você distribuiu mais pontos de recurso do que o sugerido pelo documento.</p>':''}
- <p class="hint">PV = Físico + Atletismo + pontos distribuídos; PD = Emoção + Disciplina + pontos distribuídos. São 3 pontos para distribuir entre PV e PD por nível, incluindo o primeiro. Os recursos atuais e os pontos distribuídos permanecem editáveis; fichas antigas acima do novo limite serão sinalizadas, sem perder seus valores.</p></section>
- <section class="panel"><div class="panel-header"><div><span class="kicker">IDENTIDADE</span><h2>${c.ruleset==='vulcan'?'Vocação e perfil':'Ocupação e perfil'}</h2></div></div>
- ${occ?`<div class="ability-summary"><span class="kicker">${c.ruleset==='vulcan'?'VOCAÇÃO':'OCUPAÇÃO'} · ${esc(occ.name.toUpperCase())}</span><h3>${esc(vocationName(occ,c))} ${occ.stars?tag(starsText(occ.stars),'orange'):''}${occ.wip?tag('WIP','soft'):''}</h3><p>${esc(occ.description||'Habilidade ainda em desenvolvimento na fonte.')}</p>${c.ruleset==='vulcan'?`${occ.skill?`<p class="hint">Requisito: ${esc(occ.skill==='aptidao'?`Aptidão (${occ.specialty})`:occ.skill==='escolha'?'uma perícia à sua escolha':occ.skill)} d6. ${esc(vocationPrerequisite(c,occ).reason)}</p><button class="btn tiny" data-action="train-vocation">Preparar requisito</button>`:'<p class="hint">Sem pré-requisito de perícia definido.</p>'}${occ?.id==='diligente'?`<label class="input-group"><span>Perícia escolhida (requisito d6)</span><select data-diligente-skill><option value="">Escolha uma perícia</option>${c.skills.map(sk=>`<option value="${esc(sk.id)}" ${c.vocationSkillChoice===sk.id?'selected':''}>${esc(sk.name)}</option>`).join('')}</select></label>`:''}${vocationAnimalField(occ,c)}${vocationControls(occ,c,d)}`:''}</div>`:'<div class="empty-hint">Escolha uma vocação/ocupação para consultar a habilidade associada.</div>'}${c.ruleset==='vulcan'&&c.retiredVocation?`<p class="warning">A vocação antiga “${esc(c.retiredVocation)}” saiu do catálogo por estar em desenvolvimento. Selecione outra vocação; o restante da ficha foi preservado.</p>`:''}
+ <p class="hint">PV = Físico + Atletismo + pontos distribuídos; PD = Emoção + Disciplina + pontos distribuídos. São 3 pontos para distribuir entre PV e PD por nível, incluindo o primeiro. Os recursos atuais e os pontos distribuídos permanecem editáveis; fichas antigas acima do novo limite serão sinalizadas, sem perder seus valores.</p>`}</section>
+ <section class="panel"><div class="panel-header"><div><span class="kicker">IDENTIDADE</span><h2>${rulesOf(c).vocation} e perfil</h2></div></div>
+ ${isOfficial(c)?`<div class="ability-summary"><span class="kicker">OCUPAÇÃO</span><h3>${esc(getOfficialOccupation(c.career)?.name||'Nenhuma')}</h3><p>${esc(getOfficialOccupation(c.career)?.description||'Escolha uma ocupação para definir atributos, perícias, PV e PD.')}</p>${c.career?'':selectFld('Natureza (sem ocupação)','nature',Object.values(NATURES).map(n=>({value:n.id,name:`${n.name}: ${n.pv} PV e ${n.pd} PD por nível`})),c.nature)}</div>`:''}
+ ${occ?`<div class="ability-summary"><span class="kicker">${rulesOf(c).vocation.toUpperCase()} · ${esc(occ.name.toUpperCase())}</span><h3>${esc(vocationName(occ,c))} ${occ.stars?tag(starsText(occ.stars),'orange'):''}${occ.wip?tag('WIP','soft'):''}</h3><p>${esc(occ.description||'Habilidade ainda em desenvolvimento na fonte.')}</p>${occ.official?vocationControls(occ,c,d):c.ruleset!=='static'?`${occ.skill?`<p class="hint">Requisito: ${esc(occ.skill==='aptidao'?`Aptidão (${occ.specialty})`:occ.skill==='escolha'?'uma perícia à sua escolha':c.skills.find(x=>x.id===occ.skill)?.name||occ.skill)} d6. ${esc(vocationPrerequisite(c,occ).reason)}</p><button class="btn tiny" data-action="train-vocation">Preparar requisito</button>`:'<p class="hint">Sem pré-requisito de perícia definido.</p>'}${occ?.id==='diligente'?`<label class="input-group"><span>Perícia escolhida (requisito d6)</span><select data-diligente-skill><option value="">Escolha uma perícia</option>${c.skills.map(sk=>`<option value="${esc(sk.id)}" ${c.vocationSkillChoice===sk.id?'selected':''}>${esc(sk.name)}</option>`).join('')}</select></label>`:''}${vocationAnimalField(occ,c)}${vocationControls(occ,c,d)}`:''}</div>`:'<div class="empty-hint">Escolha uma vocação/ocupação para consultar a habilidade associada.</div>'}${c.ruleset!=='static'&&c.retiredVocation?`<p class="warning">A vocação antiga “${esc(c.retiredVocation)}” saiu do catálogo por estar em desenvolvimento. Selecione outra vocação; o restante da ficha foi preservado.</p>`:''}
  ${profile?`<div class="ability-summary"><span class="kicker">PERFIL · ${esc(profile.name.toUpperCase())}</span><h3>${esc(profile.ability)} ${profile.stars?tag(starsText(profile.stars),'orange'):''}</h3><p>${esc(profile.description)}</p></div>`:'<div class="empty-hint">Escolha um perfil para consultar sua habilidade inicial.</div>'}
  </section>
  ${c.ruleset==='vulcan'?`<section class="panel"><div class="panel-header"><div><span class="kicker">VULCAN · CRIAÇÃO</span><h2>Patamar e recursos</h2></div>${tag(d.patamar)}</div><div class="vulcan-stats"><div><span>Riqueza sugerida no patamar</span><strong>NR ${d.wealthSuggested}</strong></div><div><span>Inventário máximo</span><strong>${d.inventoryCapacity} espaços</strong></div><div><span>Pontos de Compra atuais</span><strong>${d.pcCurrent} PC</strong></div></div><p class="hint">Vulcan sugere 5 PC por NR na criação de personagens. Subir de nível durante a campanha não concede PC automaticamente. Ajuste esses valores na aba Equipamento.</p></section>`:''}
@@ -461,16 +503,17 @@ function renderOverview(c,d,occ,profile){
 }
 function renderSkills(c,d){
  const att={fisico:'Físico',emocao:'Emoção',mente:'Mente'};
- return `<section class="panel"><div class="panel-header"><div><span class="kicker">TREINAMENTO</span><h2>Perícias</h2></div><span class="tag soft">20 perícias fixas</span></div>
- <div class="skill-stats">${progressLine('Pontos sugeridos no nível',d.skillLeft,d.skillBudget)}${c.ruleset==='vulcan'?'':`<p class="hint">Static: distribuição sugerida baseada em Mente, e +7 pontos nos níveis 3, 6 e 9. Ao testar uma perícia, a extensão soma o resultado de <strong>dois dados: perícia + atributo</strong>.</p>`}
- ${c.ruleset==='vulcan'&&c.level===1&&c.skills.some(s=>s.die>8)?'<p class="warning">Vulcan: no nível 1, o limite de treinamento recomendado é d8.</p>':''}<div class="form-grid single-small">${numfld('Pontos gastos em melhorias de habilidades*','spentSkillAbility',c.spentSkillAbility)}</div></div>
+ return `<section class="panel"><div class="panel-header"><div><span class="kicker">TREINAMENTO</span><h2>Perícias</h2></div><button type="button" class="btn tiny" data-action="aptitude-add">+ Aptidão</button></div>
+ <div class="skill-stats">${progressLine(isOfficial(c)?'Aumentos de passo em perícias':'Pontos sugeridos no nível',d.skillLeft,d.skillBudget)}${isOfficial(c)?`<p class="hint">Cada passo acima de d4 usa um aumento. São ${d.skillBudget} no nível ${d.level}: os da ocupação e os do Treinamento em Perícia (níveis 3, 6 e 9). Máximo do patamar: d${d.limits.skill}.</p>${c.skills.some(x=>x.die>d.limits.skill)?`<p class="warning">Há perícia treinada acima de d${d.limits.skill}, o máximo do patamar ${esc(d.patamar.toLowerCase())}.</p>`:''}`:''}${c.ruleset!=='static'?'':`<p class="hint">Static: distribuição sugerida baseada em Mente, e +7 pontos nos níveis 3, 6 e 9. Ao testar uma perícia, a extensão soma o resultado de <strong>dois dados: perícia + atributo</strong>.</p>`}
+ ${c.ruleset==='vulcan'&&c.level===1&&c.skills.some(s=>s.die>8)?'<p class="warning">Vulcan: no nível 1, o limite de treinamento recomendado é d8.</p>':''}${isOfficial(c)?'':`<div class="form-grid single-small">${numfld('Pontos gastos em melhorias de habilidades*','spentSkillAbility',c.spentSkillAbility)}</div>`}</div>
  <div class="skill-table skill-table-fixed"><div class="table-head"><span>PERÍCIA</span><span>ATRIBUTO FIXO</span><span>TREINAMENTO</span><span>TESTE</span></div>
- ${c.skills.map(s=>`<div class="skill-entry skill-entry-fixed"><div class="fixed-skill-name">${esc(s.name)}${s.id==='aptidao'?`<input aria-label="Especificar Aptidão" class="aptidao-specialty" maxlength="60" placeholder="Ex.: Humanas" data-kind="skill" data-item-id="${s.id}" data-prop="specialty" value="${esc(s.specialty||'')}"/>`:''}</div><span class="fixed-skill-attr">${esc(att[s.attribute])} · d${c.attributes[s.attribute]}</span><select aria-label="Treinamento em ${esc(s.name)}" data-kind="skill" data-item-id="${s.id}" data-prop="die">${options(DICE.map(n=>({value:n,name:`d${n}`})),s.die)}</select><button class="btn roll-combined" data-roll-skill="${s.id}" title="Rolar ${esc(skillLabel(s))}">🎲 d${s.die} + d${c.attributes[s.attribute]}</button><input class="skill-notes" aria-label="Notas de ${esc(s.name)}" placeholder="Observações, bônus, especialização..." data-kind="skill" data-item-id="${s.id}" data-prop="notes" value="${esc(s.notes)}"/></div>`).join('')}</div>
+ ${c.skills.map(s=>`<div class="skill-entry skill-entry-fixed"><div class="fixed-skill-name">${esc(s.name)}${s.id==='aptidao'||s.isAptitude?`<input list="aptidao-campos" aria-label="Especificar Aptidão" class="aptidao-specialty" maxlength="60" placeholder="Ex.: Humanas" data-kind="skill" data-item-id="${s.id}" data-prop="specialty" value="${esc(s.specialty||'')}"/>${s.isAptitude?`<button type="button" class="btn icon-btn" data-action="aptitude-remove" data-id="${esc(s.id)}" aria-label="Remover ${esc(skillLabel(s))}">×</button>`:''}`:''}</div><span class="fixed-skill-attr">${esc(att[s.attribute])} · d${c.attributes[s.attribute]}</span><select aria-label="Treinamento em ${esc(s.name)}" data-kind="skill" data-item-id="${s.id}" data-prop="die">${options(DICE.map(n=>({value:n,name:`d${n}`})),s.die)}</select><button class="btn roll-combined" data-roll-skill="${s.id}" title="Rolar ${esc(skillLabel(s))}">🎲 d${skillDie(c,s)} + d${c.attributes[s.attribute]}</button><input class="skill-notes" aria-label="Notas de ${esc(s.name)}" placeholder="Observações, bônus, especialização..." data-kind="skill" data-item-id="${s.id}" data-prop="notes" value="${esc(s.notes)}"/></div>`).join('')}</div>
  ${c.archivedSkills?.length?`<p class="hint">${c.archivedSkills.length} perícia(s) personalizada(s) de versões anteriores foram preservadas nos backups JSON, mas não são exibidas na lista fixa.</p>`:''}
+ <datalist id="aptidao-campos">${APTITUDE_FIELDS.map(a=>`<option value="${esc(a)}"></option>`).join('')}</datalist>
  </section>`;
 }
 function renderAbilities(c,d,occ,profile){
- if(c.ruleset==='vulcan')return renderVulcanAbilities(c,d,occ,profile);
+ if(c.ruleset!=='static')return renderVulcanAbilities(c,d,occ,profile);
  const abilities=LEVEL_ABILITIES.filter(a=>a.profile===c.profile);
  return `<div class="stack"><section class="panel"><div class="panel-header"><div><span class="kicker">TALENTOS</span><h2>Habilidades da ficha</h2></div>${tag(`Nível ${d.level}`)}</div>
  <p class="hint">As habilidades abaixo foram resumidas do PDF enviado. Asteriscos indicam especulação/homebrew dos autores. Ajustes e melhorias não são aplicados automaticamente aos dados.</p>
@@ -487,23 +530,53 @@ function renderLegacyGear(c){return `<section class="panel"><div class="panel-he
  ${c.gear.length?`<div class="gear-list">${c.gear.map(item=>`<div class="gear-entry"><input placeholder="Nome do item" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="name" value="${esc(item.name)}"/><input type="number" min="0" max="9999" aria-label="Quantidade" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="quantity" value="${esc(item.quantity)}"/><button class="btn icon-btn" data-action="remove-gear" data-id="${esc(item.id)}">×</button><input class="gear-notes" placeholder="Observações (dano, munição, estado, descrição…)" data-kind="gear" data-item-id="${esc(item.id)}" data-prop="notes" value="${esc(item.notes)}"/></div>`).join('')}</div>`:'<div class="empty-state"><strong>Inventário vazio</strong><p>Adicione suas armas, objetos e pistas pessoais.</p></div>'}</section>`;}
 
 function renderVulcanAbilities(c,d,occ,profile){
+ const official=isOfficial(c);
  const talents=VULCAN_TALENTS.filter(a=>a.profile===c.profile);
- const taken=c.vulcanTalents.filter(id=>talents.some(t=>t.id===id)).length+c.vulcanUpgrades.filter(id=>!(c.profile==='executor'&&id==='perfil')&&!((occ&&!occ.upgrade||occ?.upgrade?.includes('não informado'))&&id==='vocacao')).length;
- return `<div class="stack"><section class="panel"><div class="panel-header"><div><span class="kicker">VULCAN V6 · PERSONAGENS</span><h2>Habilidades do personagem</h2></div>${tag(`${taken}/${d.levelSlots} avanços`,taken>d.levelSlots?'red':'soft')}</div>
- <p class="hint">No nível 1, uma habilidade inicial de Perfil e uma de Vocação. Nos níveis 3, 6 e 9, escolha uma habilidade nova ou melhore uma existente. Habilidades ainda em desenvolvimento estão sinalizadas. Descrições resumidas; consulte as páginas indicadas do PDF para o texto completo.</p>
- ${profile?`<article class="ability-card highlight"><div class="card-label">PERFIL · ${esc(profile.name)}${profile.sourcePage?` · p. ${profile.sourcePage}`:' · regra da mesa'}</div><h3>${esc(profile.ability)}</h3><p class="ability-description">${esc(profile.description)}</p><p class="hint">${profile.id==='executor'?esc(profile.upgrade)+(c.vulcanUpgrades.includes('perfil')?' O antigo aprimoramento foi substituído por essa progressão automática.':''):'Aprimoramento: '+esc(profile.upgrade)}</p>${profile.id!=='executor'?`<label class="vulcan-check"><input type="checkbox" data-upgrade="perfil" ${c.vulcanUpgrades.includes('perfil')?'checked':''}/> Aprimoramento do perfil</label>`:''}</article>`:''}
- ${occ?`<article class="ability-card highlight"><div class="card-label">VOCAÇÃO · ${esc(occ.name)}${occ.sourcePage?` · p. ${occ.sourcePage}`:['assombrado','diligente','explorador','herborista','vigia'].includes(occ.id)?' · Teorias e Homebrews':' · regra da mesa'}</div><h3>${esc(vocationName(occ,c))}</h3><p class="ability-description">${esc(occ.description)}</p>${occ?.id==='diligente'?`<label class="input-group"><span>Perícia escolhida (requisito d6)</span><select data-diligente-skill><option value="">Escolha uma perícia</option>${c.skills.map(sk=>`<option value="${esc(sk.id)}" ${c.vocationSkillChoice===sk.id?'selected':''}>${esc(sk.name)}</option>`).join('')}</select></label>`:''}${vocationAnimalField(occ,c)}${vocationControls(occ,c,d)}<p class="hint">${occ.upgrade&&!occ.upgrade.includes('não informado')?vocationUpgradeLabel(occ)+': '+esc(occ.upgrade):'Sem aprimoramento especificado.'}</p>${occ.upgrade&&!occ.upgrade.includes('não informado')?`<label class="vulcan-check"><input type="checkbox" data-upgrade="vocacao" ${c.vulcanUpgrades.includes('vocacao')?'checked':''}/> ${vocationUpgradeLabel(occ)} da vocação</label>`:''}</article>`:''}
- <div class="section-subhead"><strong>Habilidades disponíveis para ${esc(profile?.name||'seu perfil')}</strong><span class="tag soft">Escolha manual</span></div>
+ const taken=c.vulcanTalents.filter(id=>talents.some(t=>t.id===id)).length+c.vulcanUpgrades.filter(id=>!(c.profile==='executor'&&id==='perfil')&&!((occ&&!occ.upgrade||occ?.upgrade?.includes('não informado'))&&id==='vocacao')&&!(official&&id==='perfil')).length;
+ return `<div class="stack"><section class="panel"><div class="panel-header"><div><span class="kicker">${official?`OFICIAL · ${OFFICIAL_SOURCE.toUpperCase()}`:'VULCAN V6 · PERSONAGENS'}</span><h2>Habilidades do personagem</h2></div>${tag(`${taken}/${d.levelSlots} ${official?'poderes':'avanços'}`,taken>d.levelSlots?'red':'soft')}</div>
+ <p class="hint">${official?'No nível 1, você tem a habilidade de perfil e a de vocação. Nos níveis 2, 5 e 8 vem um poder geral; nos níveis 4, 7 e 10, uma habilidade de especialização. Essas listas ainda não saíram no playtest: até lá, use os talentos da mesa abaixo ou uma habilidade personalizada.':`No nível 1, uma habilidade inicial de Perfil e uma de Vocação. Nos níveis 3, 6 e 9, escolha uma habilidade nova ou melhore uma existente. Habilidades ainda em desenvolvimento estão sinalizadas. Descrições resumidas; consulte as páginas indicadas do PDF para o texto completo.`}</p>
+ ${profile?`<article class="ability-card highlight"><div class="card-label">PERFIL · ${esc(profile.name)}${profile.sourcePage?` · p. ${profile.sourcePage}`:' · regra da mesa'}</div><h3>${esc(profile.ability)}</h3><p class="ability-description">${esc(profile.description)}</p>${official?'':`<p class="hint">${profile.id==='executor'?esc(profile.upgrade)+(c.vulcanUpgrades.includes('perfil')?' O antigo aprimoramento foi substituído por essa progressão automática.':''):'Aprimoramento: '+esc(profile.upgrade)}</p>`}${profile.id!=='executor'&&!official?`<label class="vulcan-check"><input type="checkbox" data-upgrade="perfil" ${c.vulcanUpgrades.includes('perfil')?'checked':''}/> Aprimoramento do perfil</label>`:''}</article>`:''}
+ ${occ?`<article class="ability-card highlight"><div class="card-label">VOCAÇÃO · ${esc(occ.name)}${occ.sourcePage?` · p. ${occ.sourcePage}`:['assombrado','diligente','explorador','herborista','vigia'].includes(occ.id)?' · Teorias e Homebrews':' · regra da mesa'}</div><h3>${esc(vocationName(occ,c))}</h3><p class="ability-description">${esc(occ.description)}</p>${occ?.id==='diligente'?`<label class="input-group"><span>Perícia escolhida (requisito d6)</span><select data-diligente-skill><option value="">Escolha uma perícia</option>${c.skills.map(sk=>`<option value="${esc(sk.id)}" ${c.vocationSkillChoice===sk.id?'selected':''}>${esc(sk.name)}</option>`).join('')}</select></label>`:''}${vocationAnimalField(occ,c)}${vocationControls(occ,c,d)}<p class="hint">${occ.official?'O efeito cresce sozinho a cada patamar.':occ.upgrade&&!occ.upgrade.includes('não informado')?vocationUpgradeLabel(occ)+': '+esc(occ.upgrade):'Sem aprimoramento especificado.'}</p>${occ.upgrade&&!occ.upgrade.includes('não informado')?`<label class="vulcan-check"><input type="checkbox" data-upgrade="vocacao" ${c.vulcanUpgrades.includes('vocacao')?'checked':''}/> ${vocationUpgradeLabel(occ)} da vocação</label>`:''}</article>`:''}
+ <div class="section-subhead"><strong>${official?'Talentos da mesa':'Habilidades disponíveis'} para ${esc(profile?.name||'seu perfil')}</strong><span class="tag soft">Escolha manual</span></div>
  ${talents.length?talents.map(a=>`<article class="ability-card"><label class="ability-title"><input type="checkbox" data-vulcan-talent="${esc(a.id)}" ${c.vulcanTalents.includes(a.id)?'checked':''}/><span><strong>${esc(a.name)}</strong> <small>p. ${a.sourcePage}</small></span></label><p>${esc(a.description)}</p><p class="hint">Aprimoramento: ${esc(a.upgrade)}</p>${c.vulcanTalents.includes(a.id)?`<label class="vulcan-check"><input type="checkbox" data-upgrade="${esc(a.id)}" ${c.vulcanUpgrades.includes(a.id)?'checked':''}/> Marcar aprimoramento</label>`:''}</article>`).join(''):'<p class="hint">Escolha um perfil.</p>'}
  ${taken>d.levelSlots?`<p class="warning">Você marcou ${taken} melhorias/habilidades, mas há apenas ${d.levelSlots} avanços pelos níveis informados. Isso é um aviso, não um bloqueio.</p>`:''}</section>
  <section class="panel"><div class="panel-header"><div><span class="kicker">REGRAS DA MESA</span><h2>Habilidades personalizadas</h2></div><button class="btn primary" data-action="add-custom-ability">+ Adicionar</button></div>
  ${c.customAbilities.map(a=>`<div class="custom-ability"><div class="custom-title"><input placeholder="Habilidade" data-kind="customAbility" data-item-id="${esc(a.id)}" data-prop="name" value="${esc(a.name)}"/><button class="btn icon-btn" data-action="remove-custom-ability" data-id="${esc(a.id)}">×</button></div><textarea rows="2" placeholder="Descrição" data-kind="customAbility" data-item-id="${esc(a.id)}" data-prop="description">${esc(a.description)}</textarea></div>`).join('')||'<p class="hint">Inclua habilidades próprias da sua mesa.</p>'}</section>
- <section class="panel"><div class="panel-header"><div><span class="kicker">CRIAÇÃO · VULCAN</span><h2>Marcos por nível</h2></div></div><div class="milestones">${Array.from({length:10},(_,i)=>i+1).map(lvl=>`<div class="milestone ${lvl<=c.level?'reached':''}"><strong>${lvl}</strong><span>${esc(VULCAN_LEVEL_MILESTONES[lvl])}</span></div>`).join('')}</div></section></div>`;
+ <section class="panel"><div class="panel-header"><div><span class="kicker">CRIAÇÃO · ${official?'OFICIAL':'VULCAN'}</span><h2>Marcos por nível</h2></div></div><div class="milestones">${Array.from({length:10},(_,i)=>i+1).map(lvl=>`<div class="milestone ${lvl<=c.level?'reached':''}"><strong>${lvl}</strong><span>${esc(rulesOf(c).milestones[lvl])}</span></div>`).join('')}</div></section></div>`;
 }
 function fmtLoad(n){return n==null?'— / especial':String(n).replace('.',',');}
+/** Rótulo de compra: preço I–VI na regra oficial, PC nas demais. */
+function officialPrice(cost){return purchasePrice===''?suggestedPrice(cost):Number(purchasePrice);}
+function buyLabel(cost){
+ if(!isOfficial(current()))return `Comprar por ${cost??'—'} PC`;
+ const price=officialPrice(cost);return price?`Comprar (preço ${PRICE_NAMES[price-1]})`:'Pegar (preço nulo)';
+}
+/** Desconta a compra pela regra da ficha. Devolve o texto do gasto, ou null se não der para pagar. */
+function payFor(c,cost){
+ if(isOfficial(c)){
+  const price=officialPrice(cost),slot=spendPurchaseSlot(c,price);
+  if(slot<0){toast(`Sem espaço de compra ${PRICE_NAMES[price-1]} ou maior.`,true);return null;}
+  purchasePrice='';return slot?`1 espaço ${PRICE_NAMES[slot-1]}`:'preço nulo';
+ }
+ if(c.economy.pcCurrent<cost){toast('PC insuficientes para esta compra.',true);return null;}
+ c.economy.pcCurrent-=cost;return `${cost} PC`;
+}
+function renderOfficialEconomy(c,d){
+ const purchase=normalizePurchase(c.purchase),worn=wornItems(c.gear);
+ return `<section class="panel"><div class="panel-header"><div><span class="kicker">EQUIPAMENTO · OFICIAL</span><h2>Riqueza e espaços de compra</h2></div>${tag(d.patamar)}</div>
+ <div class="vulcan-economy-grid">${selectFld('Categoria de riqueza','purchase.category',WEALTH_CATEGORIES.map((w,i)=>({value:i+1,name:`${i+1}. ${w.name}`})),purchase.category)}<label class="input-group"><span>Preço da próxima compra</span><select data-purchase-price>${options([{value:0,name:'Nulo'},...PRICE_NAMES.map((n,i)=>({value:i+1,name:n}))],purchasePrice,'Sugerido')}</select></label>${numfld('Bônus de espaços','economy.slotsBonus',c.economy.slotsBonus,0,1000)}${fld('Proficiências','economy.proficiencies',c.economy.proficiencies)}</div>
+ <div class="op-price-slots" role="group" aria-label="Espaços de compra por preço">${purchaseSlots(c).map((s,i)=>`<div class="${s.total?'':'is-empty'}"><span>PREÇO ${s.price}</span><strong>${s.total===Infinity?'∞':s.total?`${Math.max(0,s.left)} / ${s.total}`:'—'}</strong>${s.total&&s.total!==Infinity?`<span class="op-price-steps"><button type="button" class="btn tiny" data-action="price-slot" data-tier="${i}" data-delta="1" ${s.left<=0?'disabled':''} aria-label="Gastar um espaço de preço ${s.price}">−</button><button type="button" class="btn tiny" data-action="price-slot" data-tier="${i}" data-delta="-1" ${s.used<=0?'disabled':''} aria-label="Recuperar um espaço de preço ${s.price}">+</button></span>`:''}</div>`).join('')}</div>
+ <div class="vulcan-stats"><div><span>Carga</span><strong class="${d.overloaded?'overloaded':''}">${String(d.usedSlots).replace('.',',')} / ${d.inventoryCapacity} espaços</strong><small>Lento até ${d.maxCarry}${d.backpackBonus?` · inclui +${d.backpackBonus} da mochila`:''}</small></div><div><span>Itens vestidos</span><strong class="${worn>2?'overloaded':''}">${worn} / 2</strong></div></div>
+ <div class="vulcan-toolbar"><button class="btn quiet" data-action="price-reset">Nova missão: recuperar espaços</button></div>
+ ${d.cannotCarry?`<p class="warning">Você não consegue carregar mais de ${d.maxCarry} espaços.</p>`:d.overloaded?'<p class="warning">Você está lento: duas reduções de passo em Acrobacia, Atletismo e Luta.</p>':''}
+ ${worn>2?'<p class="warning">Só dois itens vestidos dão benefício ao mesmo tempo.</p>':''}
+ <p class="hint">Um espaço compra um item de preço igual ou menor. O playtest ainda não traz a tabela de itens, então o preço é sugerido pelo custo em PC do catálogo da mesa: até 1 PC é I, 2 ou 3 é II, 4 a 6 é III e 7 ou mais é IV. Troque em “Preço da próxima compra” quando o mestre definir outro.</p></section>`;
+}
 function fmtCost(n){return n==null?'Variável':String(n);}
 
 function formatWeaponDamage(v){return String(v||'—').replace(/\+/g,' + ').replace(/\s+/g,' ').trim();}
+/** Oficial: 1 espaço, ou 2 se a arma usa as duas mãos (p. 83). */
+function weaponLoad(c,stats){return isOfficial(c)?stats.hands:stats.load;}
 function currentWeaponConfig(){
  const proficiency=weaponProficiency;
  const improvised=proficiency==='Improvisada';
@@ -543,8 +616,8 @@ function renderWeaponCreator(){
   <div class="weapon-preview" aria-live="polite"><span class="weapon-preview-kicker">RESUMO DA ARMA</span><strong data-weapon-preview-name>${esc(weaponCustomName||'Arma personalizada')}</strong>
   <div class="weapon-preview-grid weapon-primary-stats"><span>DANO ${stats?`<b>${esc(formatWeaponDamage(stats.normalDamage))}</b>`:'<b>—</b>'}</span><span>ATAQUE · ${esc((stats?.skill||'Luta').toUpperCase())}<b>${stats?`${stats.attackBonus>=0?'+':''}${stats.attackBonus}`:'—'}</b></span></div>
   ${stats?`<p class="weapon-effect">Crítico: <b>${esc(formatWeaponDamage(stats.criticalDamage))}</b>${config.weapon.mods.mira_laser?' · Mira Laser: crítico também quando os dados diferem em 1 e ambos são pelo menos 6.':''}</p>${stats.rocket?`<p class="weapon-effect">Lança-foguetes: explosão em área de ${ROCKET_RULES.radius} m, Acrobacia DT ${ROCKET_RULES.acrobaticsDT} para demais seres (sucesso: metade do dano), recarregar após cada tiro (uma ação). Cada foguete é comprado separadamente.</p>`:weaponAmmoType==='Cartuchos'?'<p class="weapon-effect">Cartuchos: dano ×2 abaixo de 4,5 m; normal de 4,5 m até menos de 9 m; metade a partir de 9 m.</p>':weaponAmmoType==='Balas Longas'?'<p class="weapon-effect">Balas Longas: +2 fixos já incluídos no dano exibido.</p>':''}`:''}
-  <div class="weapon-preview-cost"><div><span>Arma-base</span><strong>${stats?.cost??'—'} PC</strong></div><div><span>Modificações</span><strong>${config?.modCost??0} PC</strong></div><div><span>Custo total</span><strong>${config?.totalCost??'—'} PC</strong></div><div><span>Carga</span><strong>${fmtLoad(stats?.load)}</strong></div></div></div>
-  <div class="vulcan-toolbar"><button class="btn quiet" data-action="weapon-add" ${!stats?'disabled':''}>+ Adicionar ao inventário</button><button class="btn primary" data-action="weapon-buy" ${!stats?'disabled':''}>Comprar por ${config?.totalCost??'—'} PC</button></div>
+  <div class="weapon-preview-cost"><div><span>Arma-base</span><strong>${stats?.cost??'—'} PC</strong></div><div><span>Modificações</span><strong>${config?.modCost??0} PC</strong></div><div><span>Custo total</span><strong>${config?.totalCost??'—'} PC</strong></div><div><span>Carga</span><strong>${fmtLoad(stats&&weaponLoad(current(),stats))}</strong></div></div></div>
+  <div class="vulcan-toolbar"><button class="btn quiet" data-action="weapon-add" ${!stats?'disabled':''}>+ Adicionar ao inventário</button><button class="btn primary" data-action="weapon-buy" ${!stats?'disabled':''}>${buyLabel(config?.totalCost)}</button></div>
  </div>
  <details class="weapon-rules"><summary>Regras de dano e custo</summary><p>Improvisada: 0 PC, RA+1 (1 mão) ou RA+2 (2 mãos). Simples: 2/4 PC, RA+3 (1 mão) ou RA+4 e +1 (2 mãos). Tática: 5/7 PC, RA+5 e +3 (1 mão) ou RA+d12 e +5 (2 mãos).</p><p>Armas improvisadas não recebem modificações. Armas de Disparo usam duas mãos. Modificações selecionadas fazem parte do custo total antes da compra.</p></details>
  ${renderAmmoCreator(pack)}</section>`;
@@ -568,7 +641,7 @@ function renderAmmoCreator(pack){
      ${ammoType==='Cartuchos'?'<p class="ammo-provisional">Pacote com 5 disparos por 1 PC: valor inicial sugerido, ainda não aprovado como regra definitiva.</p>':ammoType==='Foguetes'?'<p class="ammo-provisional">Dano RA+4d12, raio 3 m e Acrobacia DT 10 são parâmetros sugeridos para revisão da mesa. Preço de 3 PC por foguete está aprovado.</p>':''}
      <div class="weapon-preview-cost"><div><span>Custo-base</span><strong>${pack?pack.cost-(ammoModification==='explosiva'?2:0):'—'} PC</strong></div><div><span>Variante explosiva</span><strong>${ammoModification==='explosiva'?2:0} PC</strong></div><div><span>Custo total</span><strong>${pack?.cost??'—'} PC</strong></div><div><span>Carga por pacote</span><strong>${fmtLoad(pack?.load)}</strong></div></div>
    </div>
-   <div class="vulcan-toolbar ammo-shop-actions"><button class="btn quiet" data-action="ammo-add" ${!pack?'disabled':''}>+ Adicionar pacote</button><button class="btn primary" data-action="ammo-buy" ${!pack?'disabled':''}>Comprar por ${pack?.cost??'—'} PC</button></div>
+   <div class="vulcan-toolbar ammo-shop-actions"><button class="btn quiet" data-action="ammo-add" ${!pack?'disabled':''}>+ Adicionar pacote</button><button class="btn primary" data-action="ammo-buy" ${!pack?'disabled':''}>${buyLabel(pack?.cost)}</button></div>
    <section class="ammo-prep-panel"><button type="button" class="ammo-prep-toggle" data-action="ammo-prep-toggle" aria-expanded="${ammoPreparationOpen?'true':'false'}"><span>Preparar flechas especiais</span><span aria-hidden="true">${ammoPreparationOpen?'⌃':'⌄'}</span></button>
      ${ammoPreparationOpen?`<div class="ammo-prep-content"><p class="hint">Converte uma Flecha Comum em Venenosa ou Flamejante, consumindo uma aplicação do pote correspondente. Flechas Explosivas não podem ser modificadas.</p>
      <fieldset class="weapon-choice-field"><legend>Preparação</legend><div class="weapon-choice-row"><label class="weapon-radio"><input type="radio" name="prep-modification" data-prep-modification value="venenosa" ${prepModification==='venenosa'?'checked':''}/>Venenosa</label><label class="weapon-radio"><input type="radio" name="prep-modification" data-prep-modification value="flamejante" ${prepModification==='flamejante'?'checked':''}/>Flamejante</label></div></fieldset>
@@ -741,16 +814,16 @@ function renderProtectionPurchaseOptions(item){
  <div class="op-catalog-protection-summary"><span>Proteção-base: ${fmtCost(item.cost)} PC</span><span>Modificações: ${fmtCost(total-(Number(item.cost)||0))} PC</span><strong>Total: ${fmtCost(total)} PC · ${fmtLoad(valid.load)} carga</strong>${detail.kind==='armor'?`<span>${esc(detail.primaryValue)} Pontos de Armadura · 10 dano por ponto</span>`:''}</div></div>`;
 }
 function renderGear(c){
- if(c.ruleset!=='vulcan')return renderLegacyGear(c);
+ if(c.ruleset==='static')return renderLegacyGear(c);
  const d=derive(c);
  const catalog=EQUIPMENT_CATALOG.filter(i=>catalogCategory==='Todos'||i.category===catalogCategory);
  const catalogItem=catalog.find(i=>i.id===catalogSelected)||catalog[0];
- return `<div class="stack"><section class="panel"><div class="panel-header"><div><span class="kicker">EQUIPAMENTO · VULCAN V6</span><h2>Inventário e Pontos de Compra</h2></div>${tag(d.patamar)}</div>
+ return `<div class="stack">${isOfficial(c)?renderOfficialEconomy(c,d):`<section class="panel"><div class="panel-header"><div><span class="kicker">EQUIPAMENTO · VULCAN V6</span><h2>Inventário e Pontos de Compra</h2></div>${tag(d.patamar)}</div>
  <div class="vulcan-economy-grid">${numfld('Nível de Riqueza (NR)','economy.wealthLevel',c.economy.wealthLevel,1,100)}${numfld('PC disponíveis','economy.pcCurrent',c.economy.pcCurrent,0,99999)}${numfld('Bônus de espaços','economy.slotsBonus',c.economy.slotsBonus,0,1000)}${fld('Proficiências','economy.proficiencies',c.economy.proficiencies)}</div>
  <div class="vulcan-stats"><div><span>Espaços usados</span><strong class="${d.overloaded?'overloaded':''}">${String(d.usedSlots).replace('.',',')} / ${d.inventoryCapacity}</strong>${d.backpackBonus?`<small>Inclui +${d.backpackBonus} da mochila vestida</small>`:''}</div><div><span>PC sugeridos na criação</span><strong>${c.economy.wealthLevel*5} PC</strong></div><div><span>Patamar</span><strong>${d.patamar} (NR sugerido: ${d.wealthSuggested})</strong></div></div>
  <div class="vulcan-toolbar"><button class="btn quiet" data-action="suggest-wealth">Aplicar NR sugerido</button><button class="btn quiet" data-action="suggest-pc">Definir PC inicial = NR × 5</button></div>
  ${d.overloaded?'<p class="warning">Carga acima da capacidade. O homebrew indica condição Fraco quando os espaços excedem o limite.</p>':''}
- <p class="hint">Pontos de Compra são editáveis. Comprar no catálogo desconta PC; adicionar sem comprar não desconta. Evoluir de nível durante a campanha não gera PC automaticamente. Itens com carga “—” ou “*” estão indeterminados no PDF e não entram na soma até serem definidos.</p></section>
+ <p class="hint">Pontos de Compra são editáveis. Comprar no catálogo desconta PC; adicionar sem comprar não desconta. Evoluir de nível durante a campanha não gera PC automaticamente. Itens com carga “—” ou “*” estão indeterminados no PDF e não entram na soma até serem definidos.</p></section>`}
  ${renderWeaponCreator()}
  <section class="panel"><div class="panel-header"><div><span class="kicker">CATÁLOGO E REGRAS DA MESA</span><h2>Equipamentos e proteções</h2></div><span class="tag soft">${EQUIPMENT_CATALOG.length} itens</span></div>
  <div class="vulcan-catalog-controls"><label class="input-group"><span>Categoria</span><select data-catalog-category><option value="Todos">Todas</option>${EQUIPMENT_CATEGORIES.map(cat=>`<option value="${esc(cat)}" ${cat===catalogCategory?'selected':''}>${esc(cat)}</option>`).join('')}</select></label>
@@ -759,17 +832,42 @@ function renderGear(c){
  ${renderProtectionPurchaseOptions(catalogItem)}
  ${catalogItem?.elemental?`<label class="op-catalog-isolation">Elemento<select data-catalog-element>${ESOTERIC_ELEMENTS.map(el=>`<option ${el===catalogElement?'selected':''}>${esc(el)}</option>`).join('')}</select></label>`:''}
  ${catalogItem?.name==='Mochila'?`<label class="op-backpack-purchase"><input type="checkbox" data-catalog-backpack-upgrade ${catalogBackpackUpgrade?'checked':''}/> Aprimorar Mochila para 8 espaços (+1 PC) · custo total ${Number(catalogItem.cost)+Number(catalogBackpackUpgrade)} PC</label>`:''}
- <div class="vulcan-toolbar"><button class="btn primary" data-action="catalog-add">+ Adicionar ao inventário</button><button class="btn quiet" data-action="catalog-buy">Comprar usando PC</button><button class="btn quiet" data-action="add-gear">+ Item personalizado</button></div>
+ <div class="vulcan-toolbar"><button class="btn primary" data-action="catalog-add">+ Adicionar ao inventário</button><button class="btn quiet" data-action="catalog-buy">${isOfficial(c)?buyLabel((Number(catalogItem?.category==='Proteções'?planProtectionPurchase(catalogItem,catalogProtectionMods,catalogIsolationType)?.cost:catalogItem?.cost)||0)+Number(catalogItem?.name==='Mochila'&&catalogBackpackUpgrade)):'Comprar usando PC'}</button><button class="btn quiet" data-action="add-gear">+ Item personalizado</button></div>
  <p class="hint">Itens gerais do PDF Vulcan e equipamentos aprovados pela mesa. Proteções para o tronco não devem ser sobrepostas. Escudos exigem empunhadura. Pontos de Armadura são gastos manualmente: cada ponto absorve até 10 de dano; ao gastar o último, a proteção se perde. Carga e PC são calculados no inventário. Potes têm quatro aplicações manuais.</p></section>
  <section class="panel"><div class="panel-header"><div><span class="kicker">MOCHILA</span><h2>Equipamentos de ${esc(c.identity.name||'personagem')}</h2></div>${tag(`${c.gear.length} registros`)}</div>
  ${c.gear.length?`<div class="vulcan-gear-list">${c.gear.map(item=>item.consumable?renderConsumableCard(item):item.weapon?renderWeaponCard(item):item.category==='Proteções'&&(item.protectionSlot||getVulcanItem(item.sourceId)?.slot)?renderProtectionCard(item):renderGeneralItemCard(item)).join('')}</div>`:'<div class="empty-state"><strong>Inventário vazio</strong><p>Escolha um item no catálogo ou cadastre um item próprio.</p></div>'}</section></div>`;
 }
 function renderNotes(c){return `<div class="stack"><section class="panel"><div class="panel-header"><div><span class="kicker">ANTECEDENTES</span><h2>História do personagem</h2></div></div>${textarea('História, motivações e conexões','history',c.history,8)}</section><section class="panel"><div class="panel-header"><div><span class="kicker">CAMPANHA</span><h2>Anotações e condições</h2></div></div>${textarea('Condições, ferimentos e efeitos ativos','conditions',c.conditions,4)}${textarea('Anotações livres','notes',c.notes,8)}</section></div>`;}
+/** Troca de ocupação oficial; pergunta antes se for apagar escolhas do jogador. */
+function chooseOccupation(c,id){
+ if(occupationWouldOverwrite(c)&&!confirm('A ocupação redefine atributos e perícias desta ficha, e o que foi alterado à mão será substituído. História, itens e anotações continuam. Continuar?'))return false;
+ applyOccupation(c,id,makeAptitude,derive);c.updatedAt=new Date().toISOString();queueSave();return true;
+}
+/** Troca o conjunto de regras sem apagar campos. */
+function changeRuleset(c,next){
+ const previous=c.ruleset;
+ keepResources(c,()=>{
+  c.ruleset=next;
+  // “Static” chama de ocupação uma lista própria, com ids que coincidem com vocações de outra regra.
+  if([previous,next].includes('static')||!rulesOf(c).vocations.some(v=>v.id===c.occupation))c.occupation='';
+ });
+ c.updatedAt=new Date().toISOString();
+}
+/** Aplica uma mudança que altera o máximo de PV e PD: quem estava cheio continua cheio, e nada passa do novo máximo. */
+function keepResources(c,change){
+ const before=derive(c),fullPv=c.resources.pvCurrent>=before.pvMax,fullPd=c.resources.pdCurrent>=before.pdMax;
+ change();
+ const after=derive(c);
+ c.resources.pvCurrent=fullPv?after.pvMax:Math.min(c.resources.pvCurrent,after.pvMax);
+ c.resources.pdCurrent=fullPd?after.pdMax:Math.min(c.resources.pdCurrent,after.pdMax);
+}
 function updateByPath(obj,path,value){const parts=path.split('.');let next=obj;for(let i=0;i<parts.length-1;i++){if(!next[parts[i]])return;next=next[parts[i]];}const key=parts.at(-1);next[key]=value;}
 function castInput(input){if(input.dataset.kind==='gear'&&['cost','load'].includes(input.dataset.prop)){const v=input.value.trim();return v===''?null:Math.min(999,Math.max(0,Math.round((Number(v)||0)*100)/100));}if(input.type==='number')return clampInt(input.value,Number(input.min||0),Number(input.max||9999),0);if(input.tagName==='SELECT'&&/^\d+$/.test(input.value))return Number(input.value);return input.value;}
 function editInput(input){
  const c=current();const v=castInput(input);
- if(input.dataset.bind)updateByPath(c,input.dataset.bind,v);
+ // Nível, vocação e natureza mudam o máximo de PV e PD na regra oficial.
+ if(isOfficial(c)&&['level','occupation','nature'].includes(input.dataset.bind))keepResources(c,()=>updateByPath(c,input.dataset.bind,v));
+ else if(input.dataset.bind)updateByPath(c,input.dataset.bind,v);
  else if(input.dataset.kind){const prop=input.dataset.prop;const id=input.dataset.itemId;const list=input.dataset.kind==='skill'?c.skills:input.dataset.kind==='gear'?c.gear:input.dataset.kind==='relation'?c.relationEntries:c.customAbilities;
  const item=list.find(x=>x.id===id);if(item&&['name','attribute','die','notes','description','quantity','specialty','cost','load','color'].includes(prop))item[prop]=v;
  }else return;
@@ -978,6 +1076,7 @@ root.addEventListener('change',e=>{
  if(el.matches('[data-gm-element]')){if(!canGM())return;const s=gmSheets.find(x=>x.id===gmEditId),element=el.dataset.gmElement;if(!s||s.kind!=='monster'||!FEAR_ELEMENTS.includes(element)||element===s.element)return;const elements=new Set(gmElementList(s));if(el.checked)elements.add(element);else elements.delete(element);s.elements=[s.element,...[...elements].filter(v=>v!==s.element)];saveGM();render();return;}
  if(el.matches('[data-gm-skill]')){const sh=gmSheets.find(x=>x.id===gmEditId),sk=sh?.skills.find(x=>x.id===el.dataset.gmSkill);if(sk&&canGM()){sk.die=Number(el.value);saveGM();render();}return;}
  if(el.matches('[data-ui-size]')){setUiSize(el.value);return;}
+ if(el.matches('[data-purchase-price]')){purchasePrice=el.value;render();return;}
  if(el.matches('[data-move-folder]')){current().folder=el.value;queueSave();render();return;}
  if(el.matches('[data-weapon-family]')){weaponFamily=el.value;weaponModSelection={};if(weaponFamily==='disparo'){weaponHands='2';weaponAmmoType='Flechas';}else weaponAmmoType='';render();return;}
  if(el.matches('[data-weapon-damage-type]')){weaponDamageType=el.value;weaponModSelection={};render();return;}
@@ -1022,17 +1121,19 @@ root.addEventListener('change',e=>{
  if(el.matches('[data-bind],[data-kind]')){
   if(el.dataset.bind==='ruleset'&&el.value!==current().ruleset){
     if(!confirm('Trocar a base de regras recalculará os valores sugeridos de atributos e perícias. Seus campos, itens e backups serão preservados. Continuar?')){render();return;}
-    current().occupation='';
+    changeRuleset(current(),el.value);queueSave();render();return;
   }
   if(el.dataset.bind==='occupation'){
    const c=current(),v=getVulcanVocation(el.value);
-   if(v&&v.skill&&v.skill!=='escolha'){
+   // Na regra oficial as perícias vêm da ocupação: a vocação da mesa só avisa se faltar o requisito.
+   if(!isOfficial(c)&&v&&v.skill&&v.skill!=='escolha'){
     const skill=c.skills.find(x=>x.id===v.skill);
     if(skill&&skill.die<6&&derive(c).skillLeft<1){toast('Sem ponto livre de treinamento para o requisito da vocação.',true);render();return;}
     if(skill&&skill.die<6)skill.die=6;
     if(skill&&v.specialty)skill.specialty=v.specialty;
    }
-   if(v?.skill==='escolha')c.vocationSkillChoice='';
+   if(v?.skill==='escolha'||getOfficialVocation(el.value)||getOfficialVocation(c.occupation))c.vocationSkillChoice='';
+   c.vocationOption='';
    c.retiredVocation='';
   }
   editInput(el);
@@ -1062,7 +1163,7 @@ root.addEventListener('click',e=>{
  if(button.dataset.character){currentId=button.dataset.character;activeTab='resumo';inlineEditor='';choiceDialog='';editingSheet=false;sheetSide='front';save();render();return;}
  if(button.dataset.rollAttr){const c=current();const die=c.attributes[button.dataset.rollAttr];roll(die,button.dataset.rollAttr);return;}
  if(button.dataset.rollSkill){
-  const c=current(),s=c.skills.find(x=>x.id===button.dataset.rollSkill);
+  const c=current(),s=c.skills.filter(x=>x.id===button.dataset.rollSkill).map(x=>withTestDie(c,x))[0];
   if(s){
     // Cada componente da rolagem é um dado independente. Soma-se o resultado, não as faces.
     const random=()=>{if(crypto?.getRandomValues){const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/4294967296;}return Math.random();};
@@ -1081,24 +1182,46 @@ root.addEventListener('click',e=>{
  }
  const action=button.dataset.action;if(!action)return;
  if(action==='choice-open'){
-  if(!['profile','occupation'].includes(button.dataset.choiceKind))return;
+  if(!['profile','occupation','career'].includes(button.dataset.choiceKind))return;
   choiceDialog=button.dataset.choiceKind;render();
   root.querySelector('.op-choice-dialog [data-action="choice-close"]')?.focus();return;
  }
- if(action==='choice-close'){const previous=choiceDialog;choiceDialog='';render();root.querySelector(`[data-action="choice-open"][data-choice-kind="${previous}"]`)?.focus();return;}
+ if(action==='choice-close'){const previous=choiceDialog;choiceDialog='';creationGuide=false;render();root.querySelector(`[data-action="choice-open"][data-choice-kind="${previous}"]`)?.focus();return;}
  if(action==='choice-select'){
   const kind=button.dataset.choiceKind,id=button.dataset.choiceId;
-  if(!choiceDialog||choiceDialog!==kind||!['profile','occupation'].includes(kind))return;
-  const catalog=kind==='profile'?(current().ruleset==='vulcan'?VULCAN_PROFILE_ABILITIES:PROFILES):(current().ruleset==='vulcan'?VULCAN_VOCATIONS:OCCUPATIONS);
-  if(!catalog.some(option=>option.id===id))return;
-  choiceDialog='';const select=root.querySelector(`select[data-bind="${kind}"]`);
-  if(!select)return;select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}));render();
+  if(!choiceDialog||choiceDialog!==kind||!['profile','occupation','career'].includes(kind))return;
+  if(!choiceCatalog(current(),kind).some(option=>option.id===id))return;
+  if(kind==='career'&&!chooseOccupation(current(),id))return;
+  choiceDialog='';
+  if(kind!=='career'){
+   const select=root.querySelector(`select[data-bind="${kind}"]`);
+   if(!select)return;select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  if(creationGuide){
+   choiceDialog=kind==='profile'?'occupation':kind==='occupation'?'career':'';
+   if(!choiceDialog){creationGuide=false;toast('Ficha criada! Falta só o nome e o equipamento.');}
+  }
+  render();
+  if(choiceDialog){root.querySelector('.op-choice-dialog [data-action="choice-close"]')?.focus();return;}
   root.querySelector(`[data-action="choice-open"][data-choice-kind="${kind}"]`)?.focus();return;
  }
  const c=current();const id=button.dataset.id;
  if(action==='flip-sheet'){sheetSide=sheetSide==='front'?'back':'front';editingSheet=false;inlineEditor='';choiceDialog='';activeTab='resumo';render();return;}
  if(action==='relation-add'){if(c.relationEntries.length>=150)return toast('Limite de 150 relações por ficha.',true);c.relationEntries.push({id:makeId(),name:'',color:'profile',rating:0,description:''});queueSave();render();return;}
- if(action==='relation-rating'){const r=c.relationEntries.find(x=>x.id===id);if(!r)return;const n=clampInt(button.dataset.value,1,5,1);r.rating=r.rating===n?0:n;queueSave();render();return;}
+ if(action==='relation-rating'){const r=c.relationEntries.find(x=>x.id===id);if(!r)return;const n=clampInt(button.dataset.value,1,isOfficial(c)?3:5,1),shown=isOfficial(c)?relationRating(r):r.rating;r.rating=shown===n?0:n;queueSave();render();return;}
+ if(action==='relation-used'){const r=c.relationEntries.find(x=>x.id===id);if(!r)return;r.used=!r.used;queueSave();render();return;}
+ if(action==='relation-mission'){for(const r of c.relationEntries)r.used=false;queueSave();render();return;}
+ if(action==='use-official'){
+  if(!confirm('Passar esta ficha para as regras oficiais do Playtest Gamma?\n\nPV, PD e limites são recalculados. Atributos, perícias, itens e anotações continuam como estão até você escolher uma ocupação.'))return;
+  changeRuleset(c,'oficial');queueSave();render();toast('Ficha nas regras oficiais. Escolha a ocupação para aplicar atributos e perícias.');return;
+ }
+ if(action==='price-slot'){c.purchase=normalizePurchase(c.purchase);const tier=clampInt(button.dataset.tier,0,5,0);c.purchase.used[tier]=Math.max(0,c.purchase.used[tier]+(Number(button.dataset.delta)||0));queueSave();render();return;}
+ if(action==='price-reset'){c.purchase={...normalizePurchase(c.purchase),used:[]};c.purchase=normalizePurchase(c.purchase);queueSave();render();return;}
+ if(action==='aptitude-add'){
+  const extras=c.skills.filter(x=>x.isAptitude).length;if(extras>=MAX_EXTRA_APTITUDES)return toast('Limite de Aptidões atingido.',true);
+  c.skills.splice(c.skills.findIndex(x=>x.id==='aptidao')+1+extras,0,makeAptitude());queueSave();render();return;
+ }
+ if(action==='aptitude-remove'){const s=c.skills.find(x=>x.id===id&&x.isAptitude);if(!s||s.die>4&&!confirm(`Remover ${skillLabel(s)}?`))return;c.skills=c.skills.filter(x=>x!==s);if(c.vocationSkillChoice===id)c.vocationSkillChoice='';queueSave();render();return;}
  if(action==='relation-remove'){const r=c.relationEntries.find(x=>x.id===id);if(!r)return;if(!confirm(`Excluir a relação com "${r.name||'esta pessoa'}"?`))return;c.relationEntries=c.relationEntries.filter(x=>x.id!==id);queueSave();render();return;}
  if(action==='relation-up'||action==='relation-down'){const i=c.relationEntries.findIndex(x=>x.id===id),j=i+(action==='relation-up'?-1:1);if(i<0||j<0||j>=c.relationEntries.length)return;[c.relationEntries[i],c.relationEntries[j]]=[c.relationEntries[j],c.relationEntries[i]];queueSave();render();return;}
  if(action==='toggle-edit'){editingSheet=!editingSheet;inlineEditor='';activeTab='resumo';render();return;}
@@ -1121,9 +1244,9 @@ root.addEventListener('click',e=>{
     avatarCrop=null;save();queueSave();render();toast('Miniatura quadrada salva!');}
   catch(err){console.error(err);toast('Não consegui salvar o recorte desta imagem.',true);}return;
  }
- if(action==='new'){const next=makeCharacter('Novo agente','vulcan');characters.unshift(next);currentId=next.id;activeTab='resumo';editingSheet=false;choiceDialog='';sheetSide='front';save();render();toast('Ficha criada!');}
+ if(action==='new'){const next=makeCharacter('Novo agente','oficial');characters.unshift(next);currentId=next.id;activeTab='resumo';editingSheet=false;choiceDialog='profile';creationGuide=true;sheetSide='front';save();render();toast('Ficha criada!');}
  if(action==='duplicate'){const next=normalizeCharacter(c);next.id=makeId();next.identity.name=(next.identity.name||'Agente')+' (cópia)';characters.unshift(next);currentId=next.id;editingSheet=false;choiceDialog='';sheetSide='front';save();render();toast('Ficha duplicada.');}
- if(action==='delete'){if(!confirm(`Excluir a ficha "${c.identity.name}" deste navegador?\n\nFaça um backup JSON antes se quiser preservá-la.`))return;characters=characters.filter(x=>x.id!==c.id);if(!characters.length)characters.push(makeCharacter());currentId=characters[0].id;activeTab='resumo';editingSheet=false;choiceDialog='';sheetSide='front';save();render();toast('Ficha excluída deste navegador.');}
+ if(action==='delete'){if(!confirm(`Excluir a ficha "${c.identity.name}" deste navegador?\n\nFaça um backup JSON antes se quiser preservá-la.`))return;characters=characters.filter(x=>x.id!==c.id);if(!characters.length)characters.push(makeCharacter('Novo agente','oficial'));currentId=characters[0].id;activeTab='resumo';editingSheet=false;choiceDialog='';sheetSide='front';save();render();toast('Ficha excluída deste navegador.');}
  if(action==='import')importFile.click();
  if(action==='portrait-upload'){document.getElementById('portrait-file')?.click();}
  if(action==='export-all')exportJson(true);
@@ -1154,17 +1277,17 @@ root.addEventListener('click',e=>{
   if(item.category==='Proteções'&&!protection)return toast('Verifique a compatibilidade das modificações.',true);
   const backpackOption=item.name==='Mochila'&&catalogBackpackUpgrade;
   const totalCost=protection?protection.cost:(Number(item.cost)||0)+(backpackOption?1:0);
+  let paid='';
   if(action==='catalog-buy'){
-    if(item.cost==null)return toast('Este item tem custo variável; ajuste os PC manualmente.',true);
-    if(c.economy.pcCurrent<totalCost)return toast('PC insuficientes para comprar este item com suas modificações.',true);
-    c.economy.pcCurrent-=totalCost;
+    if(item.cost==null&&!(isOfficial(c)&&purchasePrice!==''))return toast(isOfficial(c)?'Este item tem custo variável; escolha o preço da próxima compra.':'Este item tem custo variável; ajuste os PC manualmente.',true);
+    paid=payFor(c,totalCost);if(paid===null)return;
   }
   const added=protection||addCatalogEquipment(c.gear,item,makeId(),{backpackUpgraded:backpackOption,element:catalogElement});
   if(protection)c.gear.push(protection);
   const addedName=item.elemental?`${item.name} (${added.modifications.elemento})`:item.name;
   // A seleção é temporária; cada compra cria sua própria proteção individual.
   catalogProtectionMods=[];catalogIsolationType='Fogo';
-  queueSave();render();toast(action==='catalog-buy'?`Comprado: ${addedName} (${totalCost} PC).`:`Adicionado: ${addedName}.`);
+  queueSave();render();toast(action==='catalog-buy'?`Comprado: ${addedName} (${paid}).`:`Adicionado: ${addedName}.`);
  }
 
  if(action==='ammo-prep-toggle'){ammoPreparationOpen=!ammoPreparationOpen;render();return;}
@@ -1173,17 +1296,15 @@ root.addEventListener('click',e=>{
   if(!configured)return toast('Escolha uma combinação válida de arma.',true);
   const {weapon,stats,totalCost}=configured;
   const name=String(weaponCustomName||'').trim();if(!name)return toast('Informe o nome da arma.',true);
-  if(action==='weapon-buy'&&c.economy.pcCurrent<totalCost)return toast('PC insuficientes para comprar esta arma modificada.',true);
-  if(action==='weapon-buy')c.economy.pcCurrent-=totalCost;
+  const paid=action==='weapon-buy'?payFor(c,totalCost):'';if(paid===null)return;
   weapon.ammoType=weapon.proficiency==='Improvisada'?'':weaponAmmoType||'';
   const note=weaponModDescription(weapon);
-  c.gear.push({id:makeId(),name:name.slice(0,120),quantity:1,notes:note.slice(0,2000),sourceId:'',category:'Armas',cost:totalCost,load:stats.load,weapon});
-  queueSave();render();toast(action==='weapon-buy'?`Arma comprada: ${name} (${totalCost} PC).`:`Arma adicionada: ${name}.`);
+  c.gear.push({id:makeId(),name:name.slice(0,120),quantity:1,notes:note.slice(0,2000),sourceId:'',category:'Armas',cost:totalCost,load:weaponLoad(c,stats),weapon});
+  queueSave();render();toast(action==='weapon-buy'?`Arma comprada: ${name} (${paid}).`:`Arma adicionada: ${name}.`);
  }
  if(action==='ammo-add'||action==='ammo-buy'){
   const pack=ammoPack({type:ammoType,calibre:ammoCalibre,modification:ammoModification});if(!pack)return toast('Tipo de munição inválido.',true);
-  if(action==='ammo-buy'&&c.economy.pcCurrent<pack.cost)return toast('PC insuficientes para a munição.',true);
-  if(action==='ammo-buy')c.economy.pcCurrent-=pack.cost;
+  if(action==='ammo-buy'&&payFor(c,pack.cost)===null)return;
   const existing=c.gear.find(g=>g.ammo&&g.ammo.type===pack.type&&g.ammo.calibre===pack.calibre&&g.ammo.modification===pack.modification);
   if(existing)addAmmoPack(existing,pack);
   else c.gear.push(createAmmoEntry(pack,makeId()));
@@ -1222,9 +1343,8 @@ root.addEventListener('click',e=>{
    queueSave();render();toast(item.equipped?'Mochila vestida. Espaços extras ativados.':'Mochila guardada. Capacidade reduzida.');return;
   }
   if(item.modifications?.mochila_ampliada)return;
-  if(c.economy.pcCurrent<1)return toast('É necessário 1 PC para aprimorar esta mochila.',true);
-  if(!upgradeBackpack(item))return;
-  c.economy.pcCurrent-=1;queueSave();render();toast('Mochila aprimorada para 8 espaços por 1 PC.');return;
+  const paid=payFor(c,1);if(paid===null)return;
+  upgradeBackpack(item);queueSave();render();toast(`Mochila aprimorada para 8 espaços (${paid}).`);return;
  }
  if(action==='general-card-toggle'){if(expandedGeneralCards.has(id)){expandedGeneralCards.delete(id);editingGeneralCards.delete(id);}else expandedGeneralCards.add(id);render();return;}
  if(action==='general-card-edit'){expandedGeneralCards.add(id);if(editingGeneralCards.has(id))editingGeneralCards.delete(id);else editingGeneralCards.add(id);render();return;}
@@ -1259,12 +1379,12 @@ root.addEventListener('click',e=>{
   const modId=modSel?.value;
   const mod=action==='weapon-mod-buy'?WEAPON_MODS.find(m=>m.id===modId):PROTECTION_MODS.find(m=>m.id===modId);
   if(!mod)return toast('Nenhuma modificação compatível.',true);
-  if(c.economy.pcCurrent<mod.cost)return toast('PC insuficientes para a modificação.',true);
   const iso=[...root.querySelectorAll('[data-isolation-for]')].find(el=>el.dataset.isolationFor===id)?.value||'Fogo';
-  const success=action==='weapon-mod-buy'?addWeaponMod(item,mod.id):applyProtectionMod(item,mod.id,iso);
-  if(!success)return toast('Modificação incompatível com o equipamento.',true);
+  if(!(action==='weapon-mod-buy'?canAddWeaponMod(item.weapon,mod.id):canAddProtectionMod(item,mod.id)))return toast('Modificação incompatível com o equipamento.',true);
+  const paid=payFor(c,mod.cost);if(paid===null)return;
+  if(action==='weapon-mod-buy')addWeaponMod(item,mod.id);else applyProtectionMod(item,mod.id,iso);
   if(action==='protection-mod-buy'){item.cost=(Number(item.cost)||0)+mod.cost;/* As descrições ficam no painel de modificações, sem duplicar as observações pessoais. */}
-  c.economy.pcCurrent-=mod.cost;queueSave();render();toast(`Modificação ${mod.name} adquirida por ${mod.cost} PC.`);return;
+  queueSave();render();toast(`Modificação ${mod.name} adquirida (${paid}).`);return;
  }
  if(action==='add-custom-ability'){c.customAbilities.push({id:makeId(),name:'',description:''});queueSave();render();}
  if(action==='remove-custom-ability'){c.customAbilities=c.customAbilities.filter(x=>x.id!==id);queueSave();render();}

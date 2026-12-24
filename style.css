@@ -958,3 +958,19 @@
 .op-vocation-alert{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px;border:1px solid #e0565d;border-radius:4px;background:rgba(179,38,46,.2);color:#f6dcdc;font-size:12px}
 .op-vocation-state{padding:6px 8px;border:1px solid rgba(var(--profile-rgb),.4);border-radius:4px;color:#c5ccd0;font-size:12px}
 .op-vocation-state.is-active{border-color:var(--profile);background:rgba(var(--profile-rgb),.22);color:#fff;font-weight:700}
+
+/* Regras oficiais (Playtest Gamma v1.0): três escolhas no cabeçalho, espaços de compra e relações. */
+.op-choice-group{font:600 13px system-ui,sans-serif;letter-spacing:.06em;color:#e7e0c8;margin:6px 2px 0}
+.op-choice-group small{font-weight:400;color:#a9c8ca;margin-left:6px;letter-spacing:0}
+.op-price-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;margin:12px 0}
+.op-price-slots>div{display:grid;gap:5px;justify-items:center;align-content:start;padding:9px 6px;border:1px solid #42575f;border-radius:9px;background:#192a30}
+.op-price-slots>div.is-empty{opacity:.5}
+.op-price-slots>div>span:first-child{font-size:10px;letter-spacing:.08em;color:#b7cbca}
+.op-price-slots strong{font-size:16px;color:#f7faf6}
+.op-price-steps{display:flex;gap:5px}
+.op-relation-level{grid-column:1/-1;grid-row:2;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12px;line-height:1.5;color:#c8d6d4}
+.op-relation-level strong{color:var(--profile)}
+.relation-counter.is-over{color:#ff9d8a}
+@media(max-width:760px){.op-relation-level{grid-row:auto}}
+@media(min-width:761px){.app-shell .op-relation-main,.app-shell .op-relation-tools{grid-row:1}}
+.app-shell .op-mini-skills:has(.op-mini-skill:nth-child(21)){max-height:none}
