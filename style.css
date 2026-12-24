@@ -972,3 +972,5 @@
 @media(max-width:760px){.op-relation-level{grid-row:auto}}
 @media(min-width:761px){.app-shell .op-relation-main,.app-shell .op-relation-tools{grid-row:1}}
 .app-shell .op-mini-skills:has(.op-mini-skill:nth-child(21)){max-height:none}
+/* Em telas largas, Perfil, Vocação e Ocupação ficam sempre na mesma linha. */
+@media(min-width:761px){.app-shell .op-heading{grid-template-columns:minmax(0,1fr) auto}.app-shell .op-heading-meta{flex-wrap:nowrap}.app-shell .op-heading-select{min-width:0}}
