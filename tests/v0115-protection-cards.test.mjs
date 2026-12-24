@@ -2,31 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {makeCharacter,normalizeCharacter,makeExport} from '../core.js';
-import {getVulcanItem} from '../vulcan.js';
-import {addCatalogEquipment,applyProtectionMod,protectionCardDetails,canAddProtectionMod} from '../equipment.js';
+import {protectionCardDetails} from '../equipment.js';
+import {savedItem} from './legado.mjs';
 const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
 const css=readFileSync(new URL('../style.css',import.meta.url),'utf8');
-function gear(id){const list=[];addCatalogEquipment(list,getVulcanItem(id),'test_'+id);return list[0];}
+const gear=(id,modifications={},extra={})=>savedItem(id,{modifications,...extra});
 test('v0.1.15: coletes e capacetes priorizam armadura; RD é informação secundária',()=>{
- const colete=gear('mesa_colete_tatico');
- assert.equal(protectionCardDetails(colete).primaryValue,'3 / 3');
- assert.deepEqual(protectionCardDetails(colete).resistance,[]);
- assert.equal(applyProtectionMod(colete,'reforcada'),true);
- assert.equal(applyProtectionMod(colete,'isolante','Elétrico'),true);
+ const plain=protectionCardDetails(gear('mesa_colete_tatico'));
+ assert.equal(plain.primaryValue,'3 / 3');assert.deepEqual(plain.resistance,[]);
+ const colete=gear('mesa_colete_tatico',{reforcada:true,isolante:'Elétrico'});
  const d=protectionCardDetails(colete);
  assert.equal(d.kind,'armor');assert.equal(d.primaryValue,'4 / 4');
  assert.deepEqual(d.resistance,[{type:'Elétrico',rd:3}]);
  assert.match(d.installed.find(x=>x.id==='isolante').detail,/Elétrico/);
- assert.equal(colete.load,3);
  const helmet=gear('mesa_capacete');assert.equal(protectionCardDetails(helmet).primaryValue,'1 / 1');
- assert.equal(applyProtectionMod(helmet,'amortecedora'),true);
+ helmet.modifications.amortecedora=true;
  assert.deepEqual(protectionCardDetails(helmet).resistance,[{type:'Impacto',rd:2}]);
-});
-test('v0.1.15: Reforçada e Leve continuam incompatíveis',()=>{
- const colete=gear('mesa_colete_a_prova_de_balas');
- assert.equal(applyProtectionMod(colete,'leve'),true);
- assert.equal(canAddProtectionMod(colete,'reforcada'),false);
- assert.equal(protectionCardDetails(colete).primaryValue,'2 / 2');
 });
 test('v0.1.15: escudos distinguem distância e corpo a corpo e têm limite de ativação',()=>{
  const policial=gear('mesa_escudo_policial');
@@ -36,7 +27,7 @@ test('v0.1.15: escudos distinguem distância e corpo a corpo e têm limite de at
  assert.match(protectionCardDetails(balistico).shieldFar,/3/);
  assert.match(protectionCardDetails(balistico).shieldClose,/2/);
  assert.match(protectionCardDetails(balistico).mechanics,/superior a 7/);
- assert.equal(applyProtectionMod(balistico,'empunhadura_estabilizada'),true);
+ balistico.modifications.empunhadura_estabilizada=true;
  assert.match(protectionCardDetails(balistico).mechanics,/superior a 6/);
  assert.equal(protectionCardDetails(balistico).kind,'shield');
 });
@@ -60,10 +51,9 @@ test('v0.1.15: card próprio é recolhido, expansão e edição não alteram dad
 });
 test('v0.1.15: colete existente conserva notas, modificações, custo e carga no backup',()=>{
  const c=makeCharacter('Teste','vulcan');
- const colete=gear('mesa_colete_tatico');
+ const colete=gear('mesa_colete_tatico',{reforcada:true,isolante:'Fogo'},{cost:8,load:3});
  colete.notes='Usado durante a expedição.\nNão perder esta informação.';
- applyProtectionMod(colete,'reforcada');applyProtectionMod(colete,'isolante','Fogo');
- colete.cost+=4;c.gear.push(colete);
+ c.gear.push(colete);
  const restored=normalizeCharacter(JSON.parse(JSON.stringify(c))).gear[0];
  assert.equal(restored.notes,colete.notes);assert.equal(restored.load,3);assert.equal(restored.cost,8);
  assert.equal(restored.modifications.reforcada,true);assert.equal(restored.modifications.isolante,'Fogo');

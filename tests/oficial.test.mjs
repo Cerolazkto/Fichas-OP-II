@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeCharacter,normalizeCharacter,derive,makeAptitude,skillLabel,parseCollection,makeExport,withTestDie,FIXED_SKILLS} from '../core.js';
-import {OFFICIAL_OCCUPATIONS,OFFICIAL_VOCATIONS,OFFICIAL_PROFILES,applyOccupation,occupationWouldOverwrite,skillDie,relationPoints,purchaseSlots,spendPurchaseSlot,suggestedPrice,officialPowerSlots,officialSkillBudget,wornItems} from '../oficial.js';
+import {OFFICIAL_OCCUPATIONS,OFFICIAL_VOCATIONS,OFFICIAL_PROFILES,applyOccupation,occupationWouldOverwrite,skillDie,relationPoints,purchaseSlots,spendPurchaseSlot,officialPowerSlots,officialSkillBudget,wornItems} from '../oficial.js';
 import {vocationPrerequisite,getVulcanVocation,impetoCapacity} from '../vulcan.js';
 import fs from 'node:fs';
 import {renderReadOnlyCharacter,renderGmEditor} from '../gm-view.js';
@@ -63,12 +63,11 @@ test('oficial: pontos de relação e Cativante',()=>{
  const c=agent('artista','cativante');c.relationEntries=[{rating:3},{rating:5},{rating:1}];
  assert.deepEqual(relationPoints(c),{total:6,spent:7});
 });
-test('oficial: espaço de compra maior cobre preço menor e nulo não gasta',()=>{
+test('oficial: espaço de compra maior cobre preço menor',()=>{
  const c=agent();assert.deepEqual(purchaseSlots(c).map(s=>s.total),[4,2,0,0,0,0]);
- assert.equal(spendPurchaseSlot(c,0),0);assert.equal(spendPurchaseSlot(c,3),-1);
+ assert.equal(spendPurchaseSlot(c,3),-1);
  for(let i=0;i<4;i++)assert.equal(spendPurchaseSlot(c,1),1);
  assert.equal(spendPurchaseSlot(c,1),2);assert.equal(spendPurchaseSlot(c,2),2);assert.equal(spendPurchaseSlot(c,1),-1);
- assert.deepEqual([0,1,2,3,4,6,7].map(suggestedPrice),[0,1,2,2,3,3,4]);
 });
 test('oficial: carga usa o Físico, com limite no dobro, e escudo não conta como vestido',()=>{
  const c=agent();c.gear=[{name:'X',quantity:1,load:7}];let d=derive(c);

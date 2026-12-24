@@ -1,6 +1,7 @@
 import {VULCAN_VOCATIONS,VULCAN_TALENTS,VULCAN_PROFILE_ABILITIES,VULCAN_LEVEL_MILESTONES,getVulcanItem,getEquipmentUseRule,PERMANENT_TRAUMAS,vocationPdModifier,dominioCapacity} from './vulcan.js';
 import {OFFICIAL_VOCATIONS,isOfficial,officialNature,officialSkillBudget,officialVocationBonus,officialPowerSlots,patamarIndex,PATAMARES,NATURES,getOfficialOccupation,skillDie as testDie,normalizePurchase} from './oficial.js';
 import {reconcileEquippedProtections,activeProtectionSummary,backpackCapacityBonus,inventoryUsedSlots,reconcileBackpacks} from './equipment.js';
+import {getArsenalItem} from './arsenal.js';
 /** Ficha OP II — modelo de dados local; não oficial.
  * Referência: "ORDEM PARANORMAL II — TEORIAS E HOMEBREW'S", Static, Ojimo, Portill & Vescose.
  * O conjunto “oficial” (oficial.js) segue o Playtest Gamma v1.0 e é o padrão das fichas novas.
@@ -177,13 +178,14 @@ export function derive(c) {
   const upgrades=(c?.vulcanUpgrades||[]).length;
   const base={level,pool,pvExtra,pdExtra,unassigned:pool-pvExtra-pdExtra,pvMax:fisico+atletismo+pvExtra+pvOccupation,
     pdMax:Math.max(0,emocao+disciplina+pdExtra+pdOccupation),pvOccupation,pdOccupation,isVulcan,patamar,wealthSuggested,wealthLevel,pcCurrent,
-    inventoryCapacity,usedSlots,backpackBonus,overloaded:usedSlots>inventoryCapacity,activeProtection,
+    inventoryCapacity,usedSlots,backpackBonus,overloaded:usedSlots>inventoryCapacity,
+    // Até o Físico em espaços sem penalidade; até o dobro ficando lento (p. 83).
+    maxCarry:inventoryCapacity+fisico,cannotCarry:usedSlots>inventoryCapacity+fisico,activeProtection,
     attrBudget,attrSpent,attrLeft:attrBudget-attrSpent,skillBudget,spentOnSkills,spentAbility,
     skillLeft:skillBudget-spentOnSkills-spentAbility,levelSlots,chosenTalents,upgrades};
   if(!isOfficial(c))return base;
   const official=deriveOfficial(c,{level,fisico,emocao,mente,spentOnSkills,attrSpent});
-  // Até o Físico em espaços sem penalidade; até o dobro ficando lento (p. 83).
-  return {...base,...official,maxCarry:inventoryCapacity+fisico,cannotCarry:usedSlots>inventoryCapacity+fisico};
+  return {...base,...official};
 }
 const string=(v,max=4000)=>typeof v==='string'?v.slice(0,max):'';
 const array=(v,max)=>Array.isArray(v)?v.slice(0,max):[];
@@ -226,10 +228,10 @@ export function normalizeCharacter(source) {
   c.vulcanUpgrades=array(source.vulcanUpgrades,30).filter(id=>['perfil','vocacao',...VULCAN_TALENTS.map(t=>t.id)].includes(id));
   c.customAbilities=array(source.customAbilities,80).map(x=>({id:string(x?.id,100)||makeId(),name:string(x?.name,100),description:string(x?.description,2000)}));
   c.gear=array(source.gear,150).map(x=>{
-    const ref=getVulcanItem(x?.sourceId);
-    const useRule=getEquipmentUseRule(ref);
+    const official=getArsenalItem(x),ref=official||getVulcanItem(x?.sourceId);
+    const useRule=official?null:getEquipmentUseRule(ref);
     const value=x?.load===null?null:typeof x?.load==='number'&&Number.isFinite(x.load)?Math.min(999,Math.max(0,Math.round(x.load*100)/100)):(ref?ref.load:0);
-    const cost=x?.cost===null?null:typeof x?.cost==='number'&&Number.isFinite(x.cost)?Math.min(999,Math.max(0,x.cost)):(ref?ref.cost:0);
+    const cost=x?.cost===null?null:typeof x?.cost==='number'&&Number.isFinite(x.cost)?Math.min(999,Math.max(0,x.cost)):(ref?.cost??0);
     // Migração não destrutiva: apenas a classificação dos registros de armas gerados pelo criador antigo.
     const oldNotes=string(x?.notes,2000);
     const notes=oldNotes.replace(/^(Arma (?:à distância|corpo a corpo) · )Marcial(?= · )/u,'$1Tática');
@@ -242,6 +244,7 @@ export function normalizeCharacter(source) {
     const migratedWeaponAmmo=oldWeaponAmmo==='Balas'?(x.weapon.proficiency==='Tática'&&Number(x.weapon.hands)===2?'Balas Longas':'Balas Curtas'):oldWeaponAmmo;
     return {id:string(x?.id,100)||makeId(),name,quantity:clampInt(x?.quantity,0,9999,1),notes,
       sourceId:ref?.id||'',category:string(x?.category,60)||ref?.category||'Livre',cost,load:value,
+      loaded:clampInt(x?.loaded,0,official?.weapon?.capacity||0,0),
       weapon:x?.weapon&&typeof x.weapon==='object'?{...x.weapon,ammoType:migratedWeaponAmmo,rocketLoaded:x.weapon.rocketLoaded===true,mods:{...(x.weapon.mods||{})}}:null,
       ammo:x?.ammo&&typeof x.ammo==='object'?{type:oldAmmoType,calibre:ammoCalibre,modification:string(x.ammo.modification,30),remaining:clampInt(x.ammo.remaining,0,999999,0),total:clampInt(x.ammo.total,0,999999,0),perPack:clampInt(x.ammo.perPack,1,100,1)}:null,
       consumable:x?.consumable&&typeof x.consumable==='object'?{remaining:clampInt(x.consumable.remaining,0,999999,0),total:clampInt(x.consumable.total,0,999999,0)}:

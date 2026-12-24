@@ -1,19 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {VULCAN_ITEMS,PROTECTION_ITEMS,EQUIPMENT_CATALOG,EQUIPMENT_CATEGORIES,getVulcanItem} from '../vulcan.js';
+import {VULCAN_ITEMS,PROTECTION_ITEMS,EQUIPMENT_CATALOG,getVulcanItem} from '../vulcan.js';
 import {makeCharacter,makeExport,parseCollection} from '../core.js';
 const app=await readFile(new URL('../app.js',import.meta.url),'utf8');
 const css=await readFile(new URL('../style.css',import.meta.url),'utf8');
 const icon=await readFile(new URL('../icon.svg',import.meta.url),'utf8');
-const equipment=await readFile(new URL('../equipment.js',import.meta.url),'utf8');
 
 test('preserva catálogo base e expande proteções aprovadas na v0.1.14',()=>{
  assert.equal(VULCAN_ITEMS.length,73);
  assert.equal(PROTECTION_ITEMS.length,8);
  assert.equal(EQUIPMENT_CATALOG.length,86);
  assert.equal(new Set(EQUIPMENT_CATALOG.map(i=>i.id)).size,86);
- assert.ok(EQUIPMENT_CATEGORIES.includes('Proteções'));
  assert.ok(PROTECTION_ITEMS.some(i=>i.name==='Traje Hazmat'&&i.cost===4&&i.load===2));
  assert.ok(PROTECTION_ITEMS.some(i=>i.name==='Máscara de Gás'&&i.cost===2&&i.load===.5));
 });
@@ -25,7 +23,6 @@ test('proteções detalham seus efeitos; catálogo usa valores da mesa',()=>{
  }
  assert.match(PROTECTION_ITEMS.find(i=>i.name==='Escudo Balístico').effect,/distância.*RB.*\+3/);
  assert.match(PROTECTION_ITEMS.find(i=>i.name==='Máscara de Gás').effect,/Imunidade/);
- assert.match(app,/class="protection-mechanics"/);
 });
 test('proteção no inventário continua disponível após backup e não altera fichas existentes',()=>{
  const c=makeCharacter('Teste');
@@ -36,21 +33,6 @@ test('proteção no inventário continua disponível após backup e não altera 
  assert.equal(back.gear[0].sourceId,'mesa_capacete');
  assert.equal(back.gear[0].cost,1);
  assert.equal(back.gear[0].load,1);
-});
-test('comprar proteção usa PC definidos e inventário recebe custo e carga',()=>{
- assert.match(app,/if\(item\.cost==null&&/);
- assert.match(app,/payFor\(c,totalCost\)/);
- assert.match(equipment,/cost:item\.cost,load:item\.load/);
- for (const [name,cost,load] of [
-  ['Capacete',1,1],
-  ['Colete à prova de balas',2,1],
-  ['Escudo policial',2,2],
- ]) {
-  const item=PROTECTION_ITEMS.find(i=>i.name===name);
-  assert.ok(item,`Faltando proteção ${name}`);
-  assert.equal(item.cost,cost);
-  assert.equal(item.load,load);
- }
 });
 test('d8 tem caixa e fonte menores e sem cruz, sem alterar outros dados',()=>{
  assert.match(css,/\.op-die\.op-die-octa\{width:28px;min-width:28px;height:29px;min-height:29px/);

@@ -1,15 +1,21 @@
-/** Regras da mesa: extensões de inventário consolidadas até a v0.1.15. */
-import {weaponStats,canAddWeaponMod,WEAPON_MODS,ammoPack,AMMO_MODS} from './weapons.js';
-import {getEquipmentUseRule,getVulcanItem,PROTECTION_ITEMS,esotericElement} from './vulcan.js';
+/** Inventário: carga, mochilas e uso dos itens antigos que continuam em fichas salvas. */
+import {weaponStats,WEAPON_MODS} from './weapons.js';
+import {getArsenalItem} from './arsenal.js';
+import {getEquipmentUseRule,getVulcanItem,PROTECTION_ITEMS} from './vulcan.js';
+/** Item das regras anteriores ao Arsenal da Van: sai do catálogo, mas segue na ficha de quem já o tinha. */
+export function isLegacyItem(item){
+ return Boolean(item&&!getArsenalItem(item)&&(item.sourceId||item.weapon||item.ammo||item.consumable||item.protectionSlot));
+}
 /** Equipamentos utilitários com efeitos mensuráveis no inventário (Vulcan v6, pág. 52). */
 export function isBackpack(item){
  if(!item)return false;
+ if(getArsenalItem(item))return Boolean(getArsenalItem(item).capacity);
  const reference=item.sourceId?getVulcanItem(item.sourceId):null;
  return reference?reference.name==='Mochila':String(item.name||'').trim()==='Mochila';
 }
 export function backpackSpace(item){
  return isBackpack(item)&&item.equipped===true&&Number(item.quantity)>0
-  ?(item.modifications?.mochila_ampliada?8:4):0;
+  ?getArsenalItem(item)?.capacity||(item.modifications?.mochila_ampliada?8:4):0;
 }
 /** Mochilas não acumulam capacidade; só uma pode estar vestida. */
 export function backpackCapacityBonus(gearList){
@@ -21,11 +27,6 @@ export function setBackpackEquipped(gearList,id,worn){
  if(worn)for(const other of gearList)if(other!==item&&isBackpack(other))other.equipped=false;
  item.equipped=Boolean(worn);
  return true;
-}
-export function upgradeBackpack(item){
- if(!isBackpack(item)||item.modifications?.mochila_ampliada)return false;
- item.modifications={...(item.modifications||{}),mochila_ampliada:true};
- item.cost=(Number(item.cost)||0)+1;return true;
 }
 /** Cálculo único para agentes e NPCs; kits perdem carga conforme são usados. */
 export function inventoryUsedSlots(items){
@@ -132,105 +133,14 @@ export function correctArmorPoint(gear){
  value.current+=1;
  return true;
 }
-export function canAddProtectionMod(gear,id){
- if(!gear||gear.category!=='Proteções'||gear.modifications?.[id])return false;
- const mod=PROTECTION_MODS.find(m=>m.id===id);if(!mod)return false;
- const slot=gear.protectionSlot||'';
- if(id==='reforcada')return ['tronco','cabeca'].includes(slot)&&!gear.modifications?.leve;
- if(id==='leve')return ['tronco','cabeca','escudo','traje'].includes(slot)&&!gear.modifications?.reforcada && Number(gear.load)>.5;
- if(id==='isolante')return ['tronco','traje'].includes(slot);
- if(id==='empunhadura_estabilizada')return slot==='escudo';
- if(id==='amortecedora')return ['tronco','cabeca'].includes(slot);
- return false;
-}
-export function applyProtectionMod(gear,id,type){
- if(!canAddProtectionMod(gear,id))return false;
- const mod=PROTECTION_MODS.find(m=>m.id===id);
- const previous=id==='reforcada'?{...(ensureArmorPoints(gear)||{})}:null;
- gear.modifications={...(gear.modifications||{}),[id]:id==='isolante'?type||'Fogo':true};
- gear.load=Math.max(.5,Math.round((Number(gear.load)+mod.loadDelta)*100)/100);
- if(id==='reforcada'&&previous?.max!=null){
-   const max=armorMaxPoints(gear);
-   gear.armorPoints={max,current:Math.min(max,previous.current+1)};
- }
- return true;
-}
-/** Planeja a compra com modificações, sem modificar a ficha ou cobrar PC. */
-export function planProtectionPurchase(reference,modIds=[],isolation='Fogo',id='preview'){
- if(reference?.category!=='Proteções')return null;
- const gearList=[];const gear=addCatalogEquipment(gearList,reference,id);
- for(const modId of modIds){
-   const mod=PROTECTION_MODS.find(x=>x.id===modId);
-   if(!mod||!applyProtectionMod(gear,mod.id,isolation))return null;
-   gear.cost=(Number(gear.cost)||0)+mod.cost;
- }
- return gear;
-}
 export function weaponModDescription(weapon){
  if(!weapon)return '';
  const stat=weaponStats({...weapon,mods:weapon.mods});if(!stat)return '';
  const active=WEAPON_MODS.filter(m=>Number(weapon.mods?.[m.id])>0).map(m=>`${m.name}${Number(weapon.mods[m.id])>1?' II':''}: ${m.effect}`);
  return `Arma ${weapon.family==='branca'?'Branca':weapon.family==='fogo'?'de Fogo':'de Disparo'}${weapon.damageType?' · '+({corte:'Corte',impacto:'Impacto',perfuracao:'Perfuração'}[weapon.damageType]||weapon.damageType):''} · ${stat.proficiency} · ${stat.hands} mão(s) · Dano ${stat.normalDamage} · Crítico ${stat.criticalDamage} · Bônus no ataque ${stat.attackBonus>=0?'+':''}${stat.attackBonus} · ${stat.skill} · Alcance ${stat.range}${active.length?' · '+active.join(' · '):''}`;
 }
-export function addWeaponMod(gear,id){
- if(!gear?.weapon||!canAddWeaponMod(gear.weapon,id))return false;
- const previousGenerated=weaponModDescription(gear.weapon);
- const previousNotes=String(gear.notes||'');
- const mod=WEAPON_MODS.find(m=>m.id===id);gear.weapon.mods={...(gear.weapon.mods||{}),[id]:(Number(gear.weapon.mods?.[id])||0)+1};
- // Não apaga observações personalizadas quando a arma ganha uma modificação.
- if(!previousNotes.trim()||previousNotes===previousGenerated)gear.notes=weaponModDescription(gear.weapon);
- gear.cost=(Number(gear.cost)||0)+mod.cost;return true;
-}
-export function createAmmoEntry(pack,id){return {id,name:pack.name,quantity:1,notes:pack.effect||'Pacote de munição.',sourceId:'',category:'Munições',cost:pack.cost,load:pack.load,ammo:{type:pack.type,calibre:pack.calibre,modification:pack.modification,remaining:pack.uses,total:pack.uses,perPack:pack.uses}};}
 export function changeAmmo(gear,delta){if(!gear?.ammo)return false;const a=gear.ammo;const n=Math.max(0,Math.min(a.total,a.remaining+delta));if(n===a.remaining)return false;a.remaining=n;return true;}
 export function changeCharges(gear,delta){if(!gear?.consumable)return false;const c=gear.consumable;const n=Math.max(0,Math.min(c.total,c.remaining+delta));if(n===c.remaining)return false;c.remaining=n;return true;}
-export function addAmmoPack(gear,pack){if(!gear?.ammo)return false;const uses=Math.max(1,Number(pack?.uses)||gear.ammo.perPack);gear.quantity+=1;gear.ammo.total+=uses;gear.ammo.remaining+=uses;gear.ammo.perPack=uses;return true;}
-export function addConsumablePot(gear){if(!gear?.consumable)return false;gear.quantity+=1;gear.consumable.total+=4;gear.consumable.remaining+=4;return true;}
-export function prepareArrow(gearList,calibre,modification,id){
- // A preparação só parte de Flechas Comuns: explosivas nunca podem ser modificadas.
- if(!['venenosa','flamejante'].includes(modification))return {ok:false,reason:'Apenas flechas comuns podem receber preparação Venenosa ou Flamejante.'};
- const raw=gearList.find(g=>g.ammo?.type==='Flechas'&&g.ammo.modification==='comum'&&g.ammo.remaining>0);
- const potName=modification==='venenosa'?'Pote de Veneno':'Pote de Óleo';
- const pot=gearList.find(g=>g.name===potName&&g.consumable?.remaining>0);
- if(!raw)return {ok:false,reason:'Não há flechas comuns disponíveis.'};
- if(!pot)return {ok:false,reason:`Não há aplicações de ${potName} disponíveis.`};
- raw.ammo.remaining-=1;pot.consumable.remaining-=1;
- const suffix=modification==='venenosa'?'Venenosas':'Flamejantes';
- const name=`Flechas ${suffix}`;
- let target=gearList.find(g=>g.ammo?.type==='Flechas'&&g.ammo.modification===modification);
- if(!target){const effect=AMMO_MODS.find(m=>m.id===modification).effect;target={id,name,quantity:0,notes:effect,category:'Munições',sourceId:'',cost:0,load:0,ammo:{type:'Flechas',calibre:'Único',modification,remaining:0,total:0,perPack:1}};gearList.push(target);}
- target.quantity++;target.ammo.remaining++;target.ammo.total++;
- return {ok:true,name};
-}
-
-/** Adição ao catálogo v0.1.15: preserva unidades individuais de itens multiuso. */
-export function addCatalogEquipment(gearList,item,newId,options={}){
- if(item?.name==='Mochila'){
-  const upgraded=options.backpackUpgraded===true;
-  const gear={id:newId,name:'Mochila',quantity:1,notes:'',sourceId:item.id,
-   category:item.category,cost:(Number(item.cost)||0)+(upgraded?1:0),load:0,equipped:false,
-   modifications:upgraded?{mochila_ampliada:true}:{}};
-  gearList.push(gear);return gear;
- }
- const usage=getEquipmentUseRule(item);
- // Elementos diferentes nunca se agrupam no mesmo registro.
- const element=item.elemental?esotericElement(options.element):'';
- const existing=gearList.find(g=>g.sourceId===item.id&&(!element||g.modifications?.elemento===element)&&!g.protectionSlot&&(!usage||usage.uses===1));
- if(existing&&usage?.uses===1){
-   existing.quantity+=1;
-   existing.consumable=existing.consumable||{remaining:0,total:0};
-   existing.consumable.remaining+=1;existing.consumable.total+=1;
-   return existing;
- }
- if(existing){existing.quantity+=1;return existing;}
- const gear={id:newId,name:element?`${item.name} (${element})`:item.name,quantity:1,
-   notes:item.origin==='mesa'?`${item.description} Regra: ${item.effect}`:'',
-   sourceId:item.id,category:item.category,cost:item.cost,load:item.load,
-   protectionSlot:item.slot||'',equipped:false,modifications:element?{elemento:element}:{},consumable:usage?{remaining:usage.uses,total:usage.uses}:null};
- gear.armorPoints=ensureArmorPoints(gear);
- gearList.push(gear);
- return gear;
-}
 /** Ao gastar consumíveis de uso único, quantidade representa unidades não utilizadas. */
 export function changeEquipmentUses(gear,delta){
  const changed=changeCharges(gear,delta);
