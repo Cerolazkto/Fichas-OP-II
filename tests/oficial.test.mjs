@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {makeCharacter,normalizeCharacter,derive,makeAptitude,skillLabel,parseCollection,makeExport,withTestDie,FIXED_SKILLS} from '../core.js';
 import {OFFICIAL_OCCUPATIONS,OFFICIAL_VOCATIONS,OFFICIAL_PROFILES,applyOccupation,occupationWouldOverwrite,skillDie,relationPoints,purchaseSlots,spendPurchaseSlot,suggestedPrice,officialPowerSlots,officialSkillBudget,wornItems} from '../oficial.js';
 import {vocationPrerequisite,getVulcanVocation,impetoCapacity} from '../vulcan.js';
-import {renderReadOnlyCharacter} from '../gm-view.js';
+import fs from 'node:fs';
+import {renderReadOnlyCharacter,renderGmEditor} from '../gm-view.js';
+import {createGmSheet} from '../gm-data.js';
 
 const agent=(career='',vocation='')=>{const c=makeCharacter('Teste','oficial');c.occupation=vocation;if(career)applyOccupation(c,career,makeAptitude,derive);return c;};
 
@@ -92,4 +94,13 @@ test('mestre vê a ficha oficial com ocupação, vocação e espaços de compra'
  const html=renderReadOnlyCharacter(c);
  for(const text of ['Ocupação: Militar','Perito','Prontidão','Humilde','I 4/4'])assert.ok(html.includes(text),text);
  assert.ok(!html.includes('undefined')&&!html.includes('NaN'));
+});
+
+test('só vocações oficiais podem ser escolhidas, e a ocupação aparece em toda ficha',()=>{
+ const app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
+ assert.match(app,/kind==='career'\?OFFICIAL_OCCUPATIONS:OFFICIAL_VOCATIONS;/);
+ assert.doesNotMatch(app,/\$\{official\?`<span class="op-heading-dot">/);
+ const npc=v=>renderGmEditor({...createGmSheet('npc'),vocation:v});
+ assert.doesNotMatch(npc(''),/Possuído|Fotógrafo/);
+ assert.match(npc('possuido'),/Possuído \(antiga\)/);
 });

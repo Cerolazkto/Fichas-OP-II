@@ -116,6 +116,7 @@ export const EQUIPMENT_CATALOG=Object.freeze([...VULCAN_ITEMS.filter(i=>!['Másc
 export const EQUIPMENT_CATEGORIES=Object.freeze([...new Set(EQUIPMENT_CATALOG.map(i=>i.category))]);
 
 export const VULCAN_LEVEL_MILESTONES=Object.freeze({1:'Características iniciais',2:'Patamar Veterano',3:'Grau de treinamento',4:'Aumento de atributo',5:'Patamar Elite',6:'Grau de treinamento',7:'Aumento de atributo',8:'Patamar Lenda',9:'Grau de treinamento',10:'Aumento de atributo'});
+/** Vocações antigas não podem mais ser escolhidas: ficam aqui só para as fichas que já as têm. */
 export function getVulcanVocation(id){return VULCAN_VOCATIONS.find(o=>o.id===id);}
 export function impetoCapacity(character){return character?.ruleset==='vulcan'?(Number(character?.level)>=3?7:5):3;}
 // Traumas duradouros da tabela de traumas do playtest (resultados 5 a 14), sem o Colapso Total.

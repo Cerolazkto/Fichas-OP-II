@@ -61,10 +61,11 @@ let purchasePrice=''; // Preço I–VI escolhido para a próxima compra; vazio u
 const RULESETS=Object.freeze({
  oficial:{label:'Oficial · Playtest Gamma v1.0',vocations:[...OFFICIAL_VOCATIONS,...VULCAN_VOCATIONS],profiles:OFFICIAL_PROFILES,milestones:OFFICIAL_LEVEL_MILESTONES,vocation:'Vocação'},
  vulcan:{label:'Vulcan v6',vocations:VULCAN_VOCATIONS,profiles:VULCAN_PROFILE_ABILITIES,milestones:VULCAN_LEVEL_MILESTONES,vocation:'Vocação'},
- static:{label:'Static et al.',vocations:OCCUPATIONS,profiles:PROFILES,milestones:LEVEL_MILESTONES,vocation:'Ocupação'}
+ static:{label:'Static et al.',vocations:OCCUPATIONS,profiles:PROFILES,milestones:LEVEL_MILESTONES,vocation:'Vocação'}
 });
 function rulesOf(c){return RULESETS[c.ruleset]||RULESETS.static;}
-function choiceCatalog(c,kind){return kind==='profile'?rulesOf(c).profiles:kind==='career'?(isOfficial(c)?OFFICIAL_OCCUPATIONS:[]):rulesOf(c).vocations;}
+/** Perfis seguem as regras da ficha; vocação e ocupação oferecem a mesma lista em qualquer ficha. */
+function choiceCatalog(c,kind){return kind==='profile'?rulesOf(c).profiles:kind==='career'?OFFICIAL_OCCUPATIONS:OFFICIAL_VOCATIONS;}
 let choiceDialog=''; // Seletor visual de Perfil ou Vocação/Ocupação; sem alterar os dados até escolher.
 const UI_SIZE_KEY='ficha-op2-comunidade/v1/interface-size';
 const UI_SIZES=Object.freeze({compact:{label:'Compacta',width:760,height:650,zoom:.79},medium:{label:'Média',width:960,height:760,zoom:.89},large:{label:'Ampla',width:1150,height:820,zoom:1}});
@@ -299,14 +300,15 @@ function renderDossier(c,d,occ,profile){
  const art=portrait?`<img src="${esc(portrait)}" alt="Retrato do personagem" class="dossier-portrait-image" referrerpolicy="no-referrer"/>`:`<div class="dossier-portrait-fallback"><span class="op-silhouette">✧</span><strong>${esc(c.identity.name.slice(0,1)||'?')}</strong><small>ADICIONE UM RETRATO</small></div>`;
  const profileOptions=PROFILES.map(p=>({value:p.id,name:p.name}));
   const official=isOfficial(c),career=official?getOfficialOccupation(c.career):null,vocationLabel=rulesOf(c).vocation;
-  const occOptions=rulesOf(c).vocations.map(o=>({value:o.id,name:o.name+(o.wip?' (em desenvolvimento)':(o.stars?' *':''))}));
+  // A vocação atual entra na lista mesmo que tenha saído da seleção, para a ficha antiga não perdê-la.
+  const occOptions=[...OFFICIAL_VOCATIONS,...(occ&&!OFFICIAL_VOCATIONS.some(v=>v.id===occ.id)?[occ]:[])].map(o=>({value:o.id,name:o.name+(o.wip?' (em desenvolvimento)':(o.stars?' *':''))}));
  const sampleSkills=c.skills;
  const basics=[['fisico','FÍSICO'],['mente','MENTE'],['emocao','EMOÇÃO']];
  return `<section class="dossier op-sheet" aria-label="Ficha do personagem">
   <div class="op-edge op-edge-top" aria-hidden="true"></div>
   <header class="op-heading">
    <div class="op-heading-name"><span class="dossier-title-kicker">ARQUIVO DE AGENTES · EDIÇÃO DE FÃ</span><textarea class="case-sheet-name" aria-label="Nome do personagem" data-bind="identity.name" placeholder="NOME DO AGENTE" rows="2" maxlength="100">${esc(c.identity.name)}</textarea></div>
-   <div class="op-heading-meta"><div class="op-heading-select"><span>PERFIL</span><button class="op-choice-current" type="button" data-action="choice-open" data-choice-kind="profile" aria-haspopup="dialog" title="Ver descrições e escolher perfil">${esc(profile?.name||'Escolher perfil')} <span aria-hidden="true">▾</span></button><select class="op-choice-backing" tabindex="-1" aria-hidden="true" data-bind="profile">${options(profileOptions,c.profile,'Escolher perfil')}</select></div><span class="op-heading-dot">•</span><div class="op-heading-select"><span>${vocationLabel.toUpperCase()}</span><button class="op-choice-current" type="button" data-action="choice-open" data-choice-kind="occupation" aria-haspopup="dialog" title="Ver descrições, poderes e escolher ${vocationLabel.toLowerCase()}">${esc(occ?.name||`Escolher ${vocationLabel.toLowerCase()}`)} <span aria-hidden="true">▾</span></button><select class="op-choice-backing" tabindex="-1" aria-hidden="true" data-bind="occupation">${options(occOptions,c.occupation,`Escolher ${vocationLabel.toLowerCase()}`)}</select></div>${official?`<span class="op-heading-dot">•</span><div class="op-heading-select"><span>OCUPAÇÃO</span><button class="op-choice-current" type="button" data-action="choice-open" data-choice-kind="career" aria-haspopup="dialog" title="Ver atributos, perícias, PV e PD de cada ocupação">${esc(career?.name||'Escolher ocupação')} <span aria-hidden="true">▾</span></button></div>`:''}<span class="op-heading-dot">•</span><label class="op-level">NÍVEL <input aria-label="Nível" type="number" data-bind="level" min="1" max="10" value="${c.level}"/></label></div>
+   <div class="op-heading-meta"><div class="op-heading-select"><span>PERFIL</span><button class="op-choice-current" type="button" data-action="choice-open" data-choice-kind="profile" aria-haspopup="dialog" title="Ver descrições e escolher perfil">${esc(profile?.name||'Escolher perfil')} <span aria-hidden="true">▾</span></button><select class="op-choice-backing" tabindex="-1" aria-hidden="true" data-bind="profile">${options(profileOptions,c.profile,'Escolher perfil')}</select></div><span class="op-heading-dot">•</span><div class="op-heading-select"><span>${vocationLabel.toUpperCase()}</span><button class="op-choice-current" type="button" data-action="choice-open" data-choice-kind="occupation" aria-haspopup="dialog" title="Ver descrições, poderes e escolher ${vocationLabel.toLowerCase()}">${esc(occ?.name||`Escolher ${vocationLabel.toLowerCase()}`)} <span aria-hidden="true">▾</span></button><select class="op-choice-backing" tabindex="-1" aria-hidden="true" data-bind="occupation">${options(occOptions,c.occupation,`Escolher ${vocationLabel.toLowerCase()}`)}</select></div><span class="op-heading-dot">•</span><div class="op-heading-select"><span>OCUPAÇÃO</span><button class="op-choice-current" type="button" data-action="choice-open" data-choice-kind="career" aria-haspopup="dialog" title="Ver atributos, perícias, PV e PD de cada ocupação">${esc(career?.name||'Escolher ocupação')} <span aria-hidden="true">▾</span></button></div><span class="op-heading-dot">•</span><label class="op-level">NÍVEL <input aria-label="Nível" type="number" data-bind="level" min="1" max="10" value="${c.level}"/></label></div>
   </header>
   <div class="op-character-grid">
    <div class="op-column-left">
@@ -361,11 +363,12 @@ function renderChoiceDialog(c){
  const heading=profileChoice?'Escolher Perfil':careerChoice?'Escolher Ocupação':`Escolher ${rulesOf(c).vocation}`;
  const selected=profileChoice?c.profile:careerChoice?c.career:c.occupation;
  const step=['profile','occupation','career'].indexOf(choiceDialog)+1,guided=creationGuide&&official;
- const intro=!official?'Leia a descrição e a habilidade antes de escolher. As regras e os pré-requisitos permanecem os mesmos.':profileChoice?'Como você pensa e age diante de um problema. O perfil dá uma habilidade.':careerChoice?'Seu papel na sociedade. A ocupação define atributos, perícias, PV e PD.':'Aquilo que você faz bem. A vocação dá uma habilidade.';
+ const retired=!profileChoice&&!careerChoice&&rulesOf(c).vocations.find(v=>v.id===selected&&!OFFICIAL_VOCATIONS.includes(v));
+ const switches=official||profileChoice?'':' Esta ficha usa regras antigas: opções oficiais passam a ficha para o Playtest Gamma.';
+ const intro=(profileChoice?'Como você pensa e age diante de um problema. O perfil dá uma habilidade.':careerChoice?'Seu papel na sociedade. A ocupação define atributos, perícias, PV e PD.':'Aquilo que você faz bem. A vocação dá uma habilidade.')+switches+(retired?` A vocação atual, ${esc(retired.name)}, saiu da lista: ela continua na ficha até você escolher outra, e depois não dá para voltar a ela.`:'');
  const attrDice=o=>`Físico d${o.attributes.fisico} · Mente d${o.attributes.mente} · Emoção d${o.attributes.emocao}`;
  const skillNames=new Map(c.skills.map(skill=>[skill.id,skill.name]));
  return `<div class="op-choice-shade" role="presentation"><section class="op-choice-dialog" role="dialog" aria-modal="true" aria-labelledby="op-choice-heading" aria-describedby="op-choice-intro"><header class="op-choice-header"><div><span class="kicker">CRIAÇÃO DO PERSONAGEM${guided?` · PASSO ${step} DE 3`:''}</span><h2 id="op-choice-heading">${heading}</h2><p id="op-choice-intro">${intro}</p></div><button type="button" class="btn quiet" data-action="choice-close" aria-label="Fechar seleção">✕ ${guided?'Preencher depois':'Fechar'}</button></header><div class="op-choice-list">${options.map((option,index)=>{
-  const group=official&&!profileChoice&&!careerChoice&&(index===0?`<h3 class="op-choice-group">Vocações oficiais <small>${OFFICIAL_SOURCE}</small></h3>`:index===OFFICIAL_VOCATIONS.length?'<h3 class="op-choice-group">Vocações da mesa <small>homebrews, com aprovação do mestre</small></h3>':'')||'';
   if(careerChoice){
    const chosen=selected===option.id,nature=NATURES[option.nature],trained=[...option.aptitudes.map(a=>`Aptidão (${a})`),...option.skills.map(id=>skillNames.get(id)||id)];
    return `<article class="op-choice-card ${chosen?'is-selected':''}"><div class="op-choice-card-header"><div><h3>${esc(option.name)}</h3><span class="op-choice-requirement">${attrDice(option)}</span></div><button type="button" class="btn ${chosen?'quiet':'primary'}" data-action="choice-select" data-choice-kind="career" data-choice-id="${esc(option.id)}" ${chosen?'disabled':''}>${chosen?'✓ Escolhido':'Escolher'}</button></div><div class="op-choice-card-detail"><p>${esc(option.description)}</p><p><strong>PV ${option.attributes.fisico+nature.pv} · PD ${option.attributes.emocao+nature.pd}</strong> no nível 1. Natureza ${nature.name.toLowerCase()}: +${nature.pv} PV e +${nature.pd} PD por nível.</p><p><strong>Perícias em d6:</strong> ${esc(trained.join(', '))}.</p></div></article>`;
@@ -373,7 +376,7 @@ function renderChoiceDialog(c){
   const active=selected===option.id;
   const requirement=option.skill?(option.skill==='escolha'?'Escolha uma perícia':skillNames.get(option.skill)||option.skill):'';
   const upgrade=option.upgrade&&!/não informado/i.test(option.upgrade)?option.upgrade:'';
-  return `${group}<article class="op-choice-card ${active?'is-selected':''}"><div class="op-choice-card-header"><div><h3>${esc(option.name)}</h3>${requirement?`<span class="op-choice-requirement">Pré-requisito: ${esc(requirement)}${option.specialty?` (${esc(option.specialty)})`:''}</span>`:''}</div><button type="button" class="btn ${active?'quiet':'primary'}" data-action="choice-select" data-choice-kind="${choiceDialog}" data-choice-id="${esc(option.id)}" ${active?'disabled':''}>${active?'✓ Escolhido':'Escolher'}</button></div><div class="op-choice-card-detail">${option.ability?`<strong>Habilidade · ${esc(option.ability)}</strong>`:''}<p>${esc(option.description||'Descrição ainda não definida.')}</p>${upgrade?`<div class="op-choice-upgrade"><strong>${profileChoice?'Aprimoramento':'Evolução / Aprimoramento'}</strong><p>${esc(upgrade)}</p></div>`:''}</div></article>`;
+  return `<article class="op-choice-card ${active?'is-selected':''}"><div class="op-choice-card-header"><div><h3>${esc(option.name)}</h3>${requirement?`<span class="op-choice-requirement">Pré-requisito: ${esc(requirement)}${option.specialty?` (${esc(option.specialty)})`:''}</span>`:''}</div><button type="button" class="btn ${active?'quiet':'primary'}" data-action="choice-select" data-choice-kind="${choiceDialog}" data-choice-id="${esc(option.id)}" ${active?'disabled':''}>${active?'✓ Escolhido':'Escolher'}</button></div><div class="op-choice-card-detail">${option.ability?`<strong>Habilidade · ${esc(option.ability)}</strong>`:''}<p>${esc(option.description||'Descrição ainda não definida.')}</p>${upgrade?`<div class="op-choice-upgrade"><strong>${profileChoice?'Aprimoramento':'Evolução / Aprimoramento'}</strong><p>${esc(upgrade)}</p></div>`:''}</div></article>`;
  }).join('')}</div></section></div>`;
 }
 function render(){
@@ -517,7 +520,7 @@ function renderAbilities(c,d,occ,profile){
  const abilities=LEVEL_ABILITIES.filter(a=>a.profile===c.profile);
  return `<div class="stack"><section class="panel"><div class="panel-header"><div><span class="kicker">TALENTOS</span><h2>Habilidades da ficha</h2></div>${tag(`Nível ${d.level}`)}</div>
  <p class="hint">As habilidades abaixo foram resumidas do PDF enviado. Asteriscos indicam especulação/homebrew dos autores. Ajustes e melhorias não são aplicados automaticamente aos dados.</p>
- ${occ?`<article class="ability-card highlight"><div class="card-label">OCUPAÇÃO: ${esc(occ.name)}</div><h3>${esc(occ.ability)} ${tag(starsText(occ.stars),occ.stars?'orange':'soft')}</h3><p>${esc(occ.description)}</p></article>`:'<div class="empty-hint">Selecione uma ocupação na aba Personagem.</div>'}
+ ${occ?`<article class="ability-card highlight"><div class="card-label">VOCAÇÃO: ${esc(occ.name)}</div><h3>${esc(occ.ability)} ${tag(starsText(occ.stars),occ.stars?'orange':'soft')}</h3><p>${esc(occ.description)}</p></article>`:'<div class="empty-hint">Selecione uma ocupação na aba Personagem.</div>'}
  ${profile?`<article class="ability-card highlight"><div class="card-label">PERFIL: ${esc(profile.name)}</div><h3>${esc(profile.ability)} ${tag(starsText(profile.stars),profile.stars?'orange':'soft')}</h3><p>${esc(profile.description)}</p>${profile.id==='executor'?`<div class="form-grid single-small">${numfld('Espaços de Ímpeto preenchidos','resources.impeto',c.resources.impeto,0,20)}</div>`:''}</article>`:'<div class="empty-hint">Selecione um perfil na aba Personagem.</div>'}
  <div class="section-subhead"><strong>Habilidades de progressão</strong>${tag(`${c.chosenAbilities.length}/${d.levelSlots} escolhida(s)`,c.chosenAbilities.length>d.levelSlots?'red':'')}</div>
  ${abilities.length?abilities.map(a=>`<article class="ability-card"><label class="ability-title"><input type="checkbox" data-ability="${esc(a.id)}" ${c.chosenAbilities.includes(a.id)?'checked':''}/><span><strong>${esc(a.name)}</strong> ${a.stars?tag(starsText(a.stars),'orange'):''}</span></label><p>${esc(a.description)}</p></article>`).join(''):'<div class="empty-hint">Selecione um perfil para visualizar as habilidades sugeridas.</div>'}
@@ -838,9 +841,12 @@ function renderGear(c){
  ${c.gear.length?`<div class="vulcan-gear-list">${c.gear.map(item=>item.consumable?renderConsumableCard(item):item.weapon?renderWeaponCard(item):item.category==='Proteções'&&(item.protectionSlot||getVulcanItem(item.sourceId)?.slot)?renderProtectionCard(item):renderGeneralItemCard(item)).join('')}</div>`:'<div class="empty-state"><strong>Inventário vazio</strong><p>Escolha um item no catálogo ou cadastre um item próprio.</p></div>'}</section></div>`;
 }
 function renderNotes(c){return `<div class="stack"><section class="panel"><div class="panel-header"><div><span class="kicker">ANTECEDENTES</span><h2>História do personagem</h2></div></div>${textarea('História, motivações e conexões','history',c.history,8)}</section><section class="panel"><div class="panel-header"><div><span class="kicker">CAMPANHA</span><h2>Anotações e condições</h2></div></div>${textarea('Condições, ferimentos e efeitos ativos','conditions',c.conditions,4)}${textarea('Anotações livres','notes',c.notes,8)}</section></div>`;}
-/** Troca de ocupação oficial; pergunta antes se for apagar escolhas do jogador. */
+/** Troca de ocupação oficial; pergunta antes se for apagar escolhas do jogador. Fichas antigas passam às regras oficiais. */
 function chooseOccupation(c,id){
- if(occupationWouldOverwrite(c)&&!confirm('A ocupação redefine atributos e perícias desta ficha, e o que foi alterado à mão será substituído. História, itens e anotações continuam. Continuar?'))return false;
+ if(!isOfficial(c)){
+  if(!confirm('As ocupações são das regras oficiais. Passar esta ficha para o Playtest Gamma?\n\nA ocupação redefine atributos e perícias, e PV, PD e limites são recalculados. História, itens e anotações continuam.'))return false;
+  changeRuleset(c,'oficial');
+ }else if(occupationWouldOverwrite(c)&&!confirm('A ocupação redefine atributos e perícias desta ficha, e o que foi alterado à mão será substituído. História, itens e anotações continuam. Continuar?'))return false;
  applyOccupation(c,id,makeAptitude,derive);c.updatedAt=new Date().toISOString();queueSave();return true;
 }
 /** Troca o conjunto de regras sem apagar campos. */
@@ -1192,6 +1198,10 @@ root.addEventListener('click',e=>{
   if(!choiceDialog||choiceDialog!==kind||!['profile','occupation','career'].includes(kind))return;
   if(!choiceCatalog(current(),kind).some(option=>option.id===id))return;
   if(kind==='career'&&!chooseOccupation(current(),id))return;
+  if(kind==='occupation'&&!rulesOf(current()).vocations.some(v=>v.id===id)){
+   if(!confirm('Esta vocação é das regras oficiais. Passar esta ficha para o Playtest Gamma?\n\nPV, PD e limites são recalculados. Atributos, perícias, itens e anotações continuam como estão até você escolher uma ocupação.'))return;
+   changeRuleset(current(),'oficial');
+  }
   choiceDialog='';
   if(kind!=='career'){
    const select=root.querySelector(`select[data-bind="${kind}"]`);
