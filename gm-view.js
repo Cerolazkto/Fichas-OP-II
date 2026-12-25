@@ -5,6 +5,7 @@ import {OFFICIAL_VOCATIONS,OFFICIAL_PROFILES,WEALTH_CATEGORIES,RELATION_LEVELS,i
 import {FEAR_ELEMENTS,gmElementList,safeGmPortrait} from './gm-data.js';
 import {PROFILES,derive,skillLabel,LEVEL_ABILITIES} from './core.js';
 import {renderNpcInventory} from './gm-inventory.js';
+import {renderGmTabs,renderGmTools,isGmTool} from './gm-tools-view.js';
 const e=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const choice=(value,items)=>items.map(v=>{const k=typeof v==='string'?v:v.value,name=typeof v==='string'?v:v.label;return `<option value="${e(k)}" ${String(k)===String(value)?'selected':''}>${e(name)}</option>`;}).join('');
 const f=(label,name,value,type='text',extra='')=>`<label class="gm-field"><span>${e(label)}</span><input data-gm-field="${e(name)}" type="${type}" value="${e(value)}" ${extra}></label>`;
@@ -67,6 +68,8 @@ export function renderGmScreen(ctx){const active=ctx.sheets.find(s=>s.id===ctx.e
   const record=ctx.remote.find(r=>`${r.ownerId}:${r.character.id}`===ctx.remoteId);
   content=renderReadOnlyCharacter(record?.character,record?.ownerName||'Jogador');
  }else if(ctx.mode==='token'||ctx.mode==='link')content=tokenScreen(ctx);
+ else if(isGmTool(ctx.mode))content=ctx.isMaster&&ctx.tools?renderGmTools(ctx.mode,ctx.tools):'<div class="gm-alert">Ferramentas reservadas ao mestre.</div>';
  else content=masterList(ctx);
+ if(ctx.isMaster&&(ctx.mode==='list'||isGmTool(ctx.mode)))content=renderGmTabs(ctx.mode)+content;
  return `<div class="app-shell gm-app"><header class="topbar"><div class="brand"><strong>ARQUIVO DE AGENTES</strong><small>Ferramentas do Mestre</small></div><div class="top-actions"><span class="gm-label">${ctx.standalone?'PRÉVIA LOCAL':ctx.isMaster?'MESTRE':'CONSULTA'}</span>${ctx.isMaster?'<button class="btn quiet" data-action="gm-export">Exportar backup</button>':''}${ctx.tokenId?'':`<button class="btn quiet" data-action="gm-exit">← Voltar às fichas</button>`}</div></header><main class="gm-main">${content}<div class="gm-footer">Ficha OP II — Projeto não oficial. Fichas do mestre não são compartilhadas automaticamente.</div></main><div id="notice" class="notice" role="status"></div></div>`;
 }
