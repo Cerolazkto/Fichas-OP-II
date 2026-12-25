@@ -9,6 +9,8 @@ import {protectionCardDetails,spendArmorPoint,correctArmorPoint,setProtectionEqu
 import {GM_STORAGE_KEY,FEAR_ELEMENTS,createGmSheet,normalizeGmCollection,normalizeGmSheet,gmElementList} from './gm-data.js';
 import {createRoomBridge,canAccessMasterPanel,canShowStandalonePreview} from './gm-bridge.js?v=0.1.16-master-avatar-1';
 import {renderGmScreen} from './gm-view.js';
+import {createGmTools} from './gm-tools.js';
+import {isGmTool,GM_TABS} from './gm-tools-view.js';
 import {createNpcInventoryUI,addNpcCatalogItem,addNpcCustomItem,npcRocketAction} from './gm-inventory.js';
 import {FOLDER_LIMIT,FOLDER_COLORS,normalizeFolderCollection,createFolder,canUseFolderName,moveFolder,canMoveFolder,deleteFolderKeepingContents,folderPath,folderChoices,importFolderCollection} from './folders.js';
 import {dominioCapacity,PERMANENT_TRAUMAS,getPermanentTrauma} from './vulcan.js';
@@ -45,11 +47,24 @@ let shareTimer=null;
 function canGM(){return canAccessMasterPanel({role:gmBridge.state.role,preview:gmPreview,hasToken:Boolean(gmTokenId),hostname:location.hostname,embedded:gmBridge.state.embedded});}
 function saveGM(){try{localStorage.setItem(GM_STORAGE_KEY,JSON.stringify(gmSheets));return true;}catch(err){console.error(err);toast('Não foi possível salvar a ficha do mestre. Exporte um backup e verifique o espaço do navegador.',true);return false;}}
 function loadGM(){try{gmSheets=normalizeGmCollection(JSON.parse(localStorage.getItem(GM_STORAGE_KEY)||'[]'));}catch{gmSheets=[];}}
-function gmFileBackup(){if(!canGM())return;const backup=makeExport(characters,folders);backup.gmSheets=gmSheets;const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='fichas-op2-backup-com-mestre.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
+function gmFileBackup(){if(!canGM())return;const backup=makeExport(characters,folders);backup.gmSheets=gmSheets;backup.gmCases=gmTools.exportCases();const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='fichas-op2-backup-com-mestre.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
+// Cena, rolagens e regras do mestre: estado próprio, fora das fichas e nunca transmitido.
+const gmTools=createGmTools({storage:localStorage,render:()=>render(),toast:(text,bad)=>toast(text,bad),ask:text=>confirm(text),getSheets:()=>gmSheets,getRemote:()=>[...gmBridge.state.snapshots.values()]});
+/** Uma ficha compartilhada pode redesenhar o painel a qualquer momento: preserva foco, cursor e seções abertas. */
+function keepGmFocus(draw){
+ const el=document.activeElement,key=x=>x?.dataset?.gmTool||(x?.dataset?.action==='gm-tool'?`${x.dataset.verb}|${x.dataset.id||''}|${x.dataset.value||''}`:x?.dataset?.gmPick?`${x.dataset.gmPick}|${x.dataset.id}`:'');
+ const wanted=root.contains(el)?key(el):'',range=wanted&&typeof el.selectionStart==='number'?[el.selectionStart,el.selectionEnd]:null;
+ const sections=new Map([...root.querySelectorAll('details[data-key]')].map(d=>[d.dataset.key,d.open]));
+ draw();
+ root.querySelectorAll('details[data-key]').forEach(d=>{if(sections.has(d.dataset.key))d.open=sections.get(d.dataset.key);});
+ if(!wanted)return;
+ const next=[...root.querySelectorAll('[data-gm-tool],[data-action="gm-tool"],[data-gm-pick]')].find(x=>key(x)===wanted);
+ next?.focus({preventScroll:true});if(next&&range)next.setSelectionRange(...range);
+}
 function showGM(){
  const st=gmBridge.state,remote=[...st.snapshots.values()],index=gmBridge.findSharedIndex();
  const role=canGM(),mode=gmTokenId?(gmTokenLinking?'link':'token'):gmMode;
- root.innerHTML=renderGmScreen({mode,sheets:role?gmSheets:[],remote:role?remote:[],sharedIndex:role?index:[],editId:gmEditId,remoteId:gmRemoteId,standalone:st.role==='STANDALONE',isMaster:role,tokenLink:gmTokenLink,tokenId:gmTokenId,playerId:st.playerId,characters:characters.filter(c=>c.id===gmTokenLink?.id),role:st.role,inventoryState:npcInventoryUI,expandedNpcItems});
+ keepGmFocus(()=>{root.innerHTML=renderGmScreen({tools:role&&isGmTool(mode)?gmTools.context():null,mode,sheets:role?gmSheets:[],remote:role?remote:[],sharedIndex:role?index:[],editId:gmEditId,remoteId:gmRemoteId,standalone:st.role==='STANDALONE',isMaster:role,tokenLink:gmTokenLink,tokenId:gmTokenId,playerId:st.playerId,characters:characters.filter(c=>c.id===gmTokenLink?.id),role:st.role,inventoryState:npcInventoryUI,expandedNpcItems});});
 }
 
 let folders=[]; // Pastas hierárquicas com id, parentId, cor e estado recolhido; salvas no JSON.
@@ -734,7 +749,7 @@ function editInput(input){
  queueSave();
 }
 function exportJson(all){
- save();const data=makeExport(all?characters:[current()],folders);if(all&&gmBridge.state.role!=='PLAYER')data.gmSheets=gmSheets;const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+ save();const data=makeExport(all?characters:[current()],folders);if(all&&gmBridge.state.role!=='PLAYER'){data.gmSheets=gmSheets;data.gmCases=gmTools.exportCases();}const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
  const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=all?'fichas-op2-backup.json':`ficha-op2-${current().identity.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').slice(0,40)||'agente'}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast('Backup JSON exportado.');
 }
 function roll(die,label){
@@ -858,6 +873,8 @@ async function gmAction(btn){
  if(action==='gm-portrait-upload'){if(gmSheets.some(s=>s.id===gmEditId))gmPortraitFile?.click();return;}
  if(action==='gm-portrait-remove'){const s=gmSheets.find(s=>s.id===gmEditId);if(!s)return;s.portrait='';saveGM();render();toast('Retrato removido da ficha.');return;}
  if(action==='gm-roll-skill'){const s=gmSheets.find(s=>s.id===gmEditId),skill=s?.skills.find(sk=>sk.id===btn.dataset.skillId);if(!s||!skill||!['npc','monster'].includes(s.kind))return;const roll=rollSkillTest(skill,s.attributes);toast(`${skillLabel(skill)}: d${roll.skillDie} (${roll.skillResult}) + d${roll.attributeDie} (${roll.attributeResult}) = ${roll.total}`);return;}
+ if(action==='gm-tab'){if(!gmTokenId&&GM_TABS.some(t=>t.id===id)){gmMode=id;render();scrollTo(0,0);}return;}
+ if(action==='gm-tool'){gmTools.act(btn.dataset.verb,id,btn.dataset.value);return;}
  if(action==='gm-request'){await gmBridge.requestShared();render();return;}
  if(action==='gm-create-npc'||action==='gm-create-monster'){
   const s=createGmSheet(action==='gm-create-npc'?'npc':'monster');gmSheets.unshift(s);gmEditId=s.id;npcInventoryUI=createNpcInventoryUI();expandedNpcItems.clear();gmMode='editor';gmActive=true;saveGM();render();return;
@@ -882,9 +899,17 @@ async function gmAction(btn){
  }
  if(action==='gm-unlink'&&gmTokenId){if(await gmBridge.clearToken(gmTokenId)){gmTokenLink=null;render();}return;}
 }
-root.addEventListener('input',e=>{if(e.target.matches('[data-gm-item-id]')){gmInventoryEditField(e.target);return;}if(e.target.matches('[data-gm-field]')){gmEditField(e.target,false);return;}if(e.target.matches('.op-relation-description textarea'))resizeRelationDescription(e.target);if(e.target.matches('[data-crop]')&&avatarCrop){avatarCrop[e.target.dataset.crop]=Number(e.target.value);drawAvatarCrop();return;}const input=e.target.closest('input[data-bind],textarea[data-bind],select[data-bind],input[data-kind],textarea[data-kind],select[data-kind]');if(input&&input.tagName!=='SELECT')editInput(input);});
+root.addEventListener('input',e=>{if(e.target.matches('[data-gm-tool]')){if(canGM()&&!['checkbox'].includes(e.target.type)&&e.target.tagName!=='SELECT')gmTools.edit(e.target.dataset.gmTool,e.target.value,false);return;}if(e.target.matches('[data-gm-item-id]')){gmInventoryEditField(e.target);return;}if(e.target.matches('[data-gm-field]')){gmEditField(e.target,false);return;}if(e.target.matches('.op-relation-description textarea'))resizeRelationDescription(e.target);if(e.target.matches('[data-crop]')&&avatarCrop){avatarCrop[e.target.dataset.crop]=Number(e.target.value);drawAvatarCrop();return;}const input=e.target.closest('input[data-bind],textarea[data-bind],select[data-bind],input[data-kind],textarea[data-kind],select[data-kind]');if(input&&input.tagName!=='SELECT')editInput(input);});
 root.addEventListener('change',e=>{
  const el=e.target;
+ if(el.matches('[data-gm-tool]')){
+  // Texto já foi salvo ao digitar. Redesenhar aqui engoliria o clique no botão ao lado.
+  if(canGM()&&(el.tagName==='SELECT'||el.type==='checkbox'))gmTools.edit(el.dataset.gmTool,el.type==='checkbox'?el.checked:el.value,true);
+  else if(canGM()){const path=el.dataset.gmTool;setTimeout(()=>{if(gmActive&&canGM())gmTools.commit(path);},200);}
+  return;
+ }
+ if(el.matches('[data-gm-pick]')){if(canGM())gmTools.act(el.dataset.gmPick,el.dataset.id,el.value);return;}
+ if(el.matches('[data-gm-file]')){if(canGM())gmTools.importFile(el.files?.[0]).catch(err=>toast(err.message||'Falha ao ler o arquivo.',true));return;}
  if(el.matches('[data-gm-item-id]')){gmInventoryEditField(el);render();return;}
  if(el.matches('[data-gm-inventory-control]')){gmInventoryControl(el);return;}
  if(el.matches('[data-gm-field]')){gmEditField(el,true);return;}
@@ -936,6 +961,7 @@ root.addEventListener('change',e=>{
 });
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(choiceDialog){e.preventDefault();choiceDialog='';render();return;}if(inlineEditor){e.preventDefault();inlineEditor='';render();}});
 root.addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&e.target.matches('[data-gm-tool][data-enter]')&&canGM()){e.preventDefault();gmTools.act(e.target.dataset.enter,e.target.dataset.id||'');return;}
  if(!folderDialog)return;
  if(e.key==='Escape'){e.preventDefault();folderDialog=null;render();return;}
  if(e.key==='Enter'&&e.target.matches('[data-folder-name]')){e.preventDefault();submitFolderDialog();return;}
@@ -1190,7 +1216,7 @@ importFile.addEventListener('change',async()=>{
   if(file.size>8_000_000)throw new Error('Arquivo muito grande para este protótipo (limite: 8 MB).');
   const content=JSON.parse(await file.text());
   if(content.format!=='ficha-op2-comunidade')throw new Error('Importe um JSON exportado por esta extensão. A importação de fichas de playtest de outros programas ainda não foi implementada.');
-  if(Array.isArray(content.gmSheets)){if(!canGM())throw new Error('Somente o mestre da sala ou a prévia local de desenvolvimento pode importar fichas de NPCs e Monstros.');gmSheets.push(...normalizeGmCollection(content.gmSheets).map(s=>({...s,id:makeId()})));gmSheets=gmSheets.slice(0,150);saveGM();}
+  if(Array.isArray(content.gmSheets)){if(!canGM())throw new Error('Somente o mestre da sala ou a prévia local de desenvolvimento pode importar fichas de NPCs e Monstros.');gmSheets.push(...normalizeGmCollection(content.gmSheets).map(s=>({...s,id:makeId()})));gmSheets=gmSheets.slice(0,150);saveGM();gmTools.importCases(content.gmCases);}
   const incoming=parseCollection(content);importFolderCollection(folders,content.folders,incoming);for(const char of incoming){char.id=makeId();characters.push(char);}currentId=incoming.length?characters.at(-incoming.length).id:currentId;activeTab='resumo';editingSheet=false;sheetSide='front';save();render();toast(`${incoming.length} ficha(s) importada(s).`);
  }catch(err){toast(err.message||'Falha ao importar JSON.',true);}finally{importFile.value='';}
 });

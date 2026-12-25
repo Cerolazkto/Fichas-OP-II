@@ -16,6 +16,17 @@ As fichas novas seguem a criação de personagem oficial, no modo rápido, em tr
 - **Fichas antigas** continuam em Vulcan ou Static até o jogador apertar **Usar regras oficiais**. Dá para voltar em *Detalhes e regras*.
 - **Ainda não publicado no playtest:** modo avançado, poderes gerais, especializações e NEX. Os talentos da mesa cobrem os níveis de poder até lá.
 
+### Ferramentas do mestre
+
+O Painel do Mestre tem quatro abas: **Fichas**, **Cena**, **Rolagens** e **Regras**. Regras e tabelas em `gm-rules.js`, cálculos em `gm-scene.js`, botões e campos em `gm-tools.js`, telas em `gm-tools-view.js`.
+
+- **Cena:** combate por fases, furtividade com turno do algoz, perseguição com metas por rodada e investigação com sobrecarga mental. Jogadores que compartilham a ficha entram com os dados atuais; NPCs e monstros entram como cópia, sem alterar a ficha original.
+- **Cenas do Obsidian:** importa `.md` com títulos, `Descrição:` e tabelas `Perícia | DT | Informação`. Entram no backup do mestre.
+- **Rolagens:** teste com passos, dados bônus, críticos e pavor; tabelas de lesão, trauma, falha crítica e confuso; teste estendido e fechadura.
+- **Regras:** resumos do Playtest Gamma com busca e página do livro.
+- Tudo fica no navegador do mestre (`ficha-op2-comunidade/v1/mestre-cena`) e nunca é transmitido aos jogadores.
+- **Leitura adotada:** na sobrecarga mental Abominável, 3ª rodada, o PDF imprime "10" sem o ícone de dado; foi lido como d10.
+
 ### Arsenal da Van
 
 O catálogo é o do PDF *Arsenal da Van* (67 itens em 9 categorias), igual para fichas oficiais, Vulcan, Static e NPCs. Dados e regras em `arsenal.js`, telas em `arsenal-view.js`.
