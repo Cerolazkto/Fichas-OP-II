@@ -2,6 +2,16 @@
 
 Extensão comunitária **não oficial** para Owlbear Rodeo. A v0.1.15 consolidou o novo criador de armas, cards de armas, proteções, consumíveis e itens comuns, além do criador unificado de munições.
 
+## Lanterna única (extensão separada)
+
+A pasta `lanterna/` é outra extensão, com manifesto próprio (`lanterna/manifest.json`). Ela mantém iguais a luz do **Tempest!** e a do **Dynamic Fog**, que continuam instaladas na sala: raio, cone, direção, acender, apagar e remover passam de uma para a outra. As regras ficam em `lanterna/nucleo.js`.
+
+- Quem copia é o navegador do mestre, que precisa estar na sala.
+- Personagens ganham luz primária na névoa; objetos ganham luz secundária.
+- Cor, brilho e animação são só do Tempest!; borda e tipo são só do Dynamic Fog.
+- Funciona em imagens e círculos. Nas outras formas o Dynamic Fog acende a luz no canto do desenho.
+- `obr-sdk.js` é o SDK do Owlbear 3.1.0 empacotado; licenças em `LICENCAS.txt`.
+
 ## Regras oficiais — Playtest Gamma v1.0 (24/12/2026)
 
 As fichas novas seguem a criação de personagem oficial, no modo rápido, em três passos: **perfil, vocação e ocupação**. Onde a regra oficial conflita com os homebrews, vale a oficial. Os dados e cálculos ficam em `oficial.js`.

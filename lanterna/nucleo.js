@@ -1,0 +1,157 @@
+// Regras que mantêm a luz do Dynamic Fog e a do Tempest! iguais.
+// Este arquivo não conhece o Owlbear: recebe itens e luzes, devolve o que mudar.
+
+export const ID='io.github.cerolazkto.lanterna';
+export const NEVOA='rodeo.owlbear.dynamic-fog/light';
+export const TEMPEST='com.tempest/state';
+export const TEMPEST_AJUSTES='com.tempest/settings';
+export const TEMPEST_TOKEN='com.tempest/lumiere';
+export const TEMPEST_ICONE='com.tempest/icone-lumiere';
+// Marcas desta extensão no token.
+export const ELO=`${ID}/elo`;
+export const SEPARADA=`${ID}/separada`;
+export const ALTERNAR=`${ID}/alternar`;
+export const JUNTAR=`${ID}/juntar`;
+export const CONFIG=`${ID}/config`;
+
+export const LIMITE_PADRAO=16;
+const MARCAS=[NEVOA,TEMPEST_TOKEN,TEMPEST_ICONE,ELO,SEPARADA,ALTERNAR,JUNTAR];
+
+const objeto=v=>typeof v==='object'&&v!==null&&!Array.isArray(v);
+const numero=(v,padrao)=>typeof v==='number'&&Number.isFinite(v)?v:padrao;
+const limitar=(v,min,max)=>Math.min(max,Math.max(min,v));
+const meio=v=>Math.round(v*2)/2;
+const centesimo=v=>Math.round(v*100)/100;
+// Sempre entre -180 e 180, como o Tempest! espera.
+export const girar=g=>{const r=((g%360)+360)%360;return r>180?r-360:r;};
+
+export function lerConfig(valor){
+ const c=objeto(valor)?valor:{};
+ return {auto:c.auto!==false,giro:[0,90,180,270].includes(c.giro)?c.giro:0};
+}
+
+// O Tempest! não grava o que está no valor padrão, então é preciso completar ao ler.
+const PADRAO={x:0,y:0,radius:8,color:'#ffb15c',intensity:.9,animation:'flicker',flicker:.5,speed:1,day:false,shape:'circle',spread:60,aim:0,zone:'scene',walls:true,enabled:true};
+const completar=l=>{const c={...PADRAO,...l};return {...c,bright:numero(l.bright,c.radius/2)};};
+const enxugar=l=>Object.fromEntries(Object.entries(l).filter(([k,v])=>k==='bright'?v!==l.radius/2:v!==PADRAO[k]));
+
+/** Só imagens e círculos: nas outras formas o Dynamic Fog acende a luz no canto, não no centro. */
+export const aceita=item=>item.type==='IMAGE'||(item.type==='SHAPE'&&item.shapeType==='CIRCLE');
+
+// No círculo desenhado, o Tempest! mede a luz a partir da borda; a névoa, a partir do centro.
+const borda=item=>item.type==='SHAPE'?Math.abs(numero(item.width,0)*numero(item.scale?.x,1))/2:0;
+
+const assinarNevoa=n=>JSON.stringify([n.attenuationRadius,n.outerAngle??360,(n.outerAngle??360)<360?girar(numero(n.rotation,0)):0]);
+const assinarLuz=(l,giro)=>JSON.stringify([l.enabled!==false,l.radius,l.shape==='cone'?[l.spread,l.aim,giro]:0]);
+
+// Os valores padrão são os da "tocha" do Tempest!.
+const luzNova=(item,id)=>completar({id,item:item.id,x:Math.round(item.position?.x??0),y:Math.round(item.position?.y??0)});
+function nevoaNova(item){
+ // Personagem enxerga com a própria luz; objeto só aparece quando alguém o vê.
+ const personagem=item.layer==='CHARACTER'||item.layer==='MOUNT';
+ return {sourceRadius:25,falloff:.2,lightType:personagem?'PRIMARY':'SECONDARY'};
+}
+function nevoaDaLuz(base,luz,item,{dpi,giro}){
+ const n={...base,attenuationRadius:centesimo(luz.radius*dpi+borda(item))};
+ if(luz.shape==='cone'){
+  n.outerAngle=luz.spread;n.innerAngle=Math.round(luz.spread*.75);n.rotation=girar(luz.aim+giro);
+ }else{n.outerAngle=360;n.innerAngle=360;}
+ return n;
+}
+function luzDaNevoa(luz,n,item,{dpi,giro}){
+ const raio=limitar(centesimo((numero(n.attenuationRadius,6*dpi)-borda(item))/dpi),.5,40);
+ const nova={...luz,radius:raio,bright:limitar(meio(raio*(luz.radius>0?luz.bright/luz.radius:.5)),0,raio)};
+ const angulo=numero(n.outerAngle,360);
+ if(angulo<360){nova.shape='cone';nova.spread=limitar(angulo,10,180);nova.aim=girar(numero(n.rotation,0)-giro);}
+ else nova.shape='circle';
+ return nova;
+}
+
+/** Texto que só muda quando algo importante para as luzes muda (mover o token não conta). */
+export const resumo=itens=>JSON.stringify(itens.flatMap(i=>{
+ const m=i.metadata||{};
+ return MARCAS.some(k=>m[k]!==undefined)?[[i.id,i.layer,MARCAS.map(k=>m[k]??0)]]:[];
+}));
+
+/**
+ * Compara cada token com a última vez em que as duas luzes estavam iguais.
+ * Quem mudou desde então manda; a outra acompanha.
+ * Devolve {luzes: lista nova ou null, tokens: Map(id -> {chave: valor|undefined}), cheia}.
+ */
+export function planejar({itens,luzes,dpi=150,config=lerConfig(),limite=LIMITE_PADRAO,novoId}){
+ const medidas={dpi,giro:config.giro};
+ const porItem=new Map(luzes.map(l=>[l.item,completar(l)]));
+ const trocadas=new Map(),removidas=new Set(),criadas=[],tokens=new Map();
+ let cheia=false;
+ for(const item of itens){
+  const m=item.metadata||{};
+  if(!aceita(item)||!MARCAS.some(k=>m[k]!==undefined))continue;
+  const marcador=m[TEMPEST_ICONE]!==undefined,etiqueta=marcador||m[TEMPEST_TOKEN]!==undefined;
+  const muda={};
+  let nevoa=objeto(m[NEVOA])?m[NEVOA]:undefined;
+  let luz=porItem.get(item.id);
+  // Uma cópia do token leva o elo do original: só vale se for deste token.
+  let elo=objeto(m[ELO])&&m[ELO].id===item.id?m[ELO]:undefined;
+  const alternar=m[ALTERNAR]!==undefined,juntar=m[JUNTAR]!==undefined;
+  if(alternar)muda[ALTERNAR]=undefined;
+  const fechar=()=>{if(Object.keys(muda).length)tokens.set(item.id,muda);};
+
+  if(m[SEPARADA]!==undefined){if(m[ELO]!==undefined)muda[ELO]=undefined;fechar();continue;}
+  // Etiqueta sem luz: o Tempest! ainda vai criar a dele (cópia de token, por exemplo).
+  if(etiqueta&&!luz){fechar();continue;}
+  if(elo&&elo.nevoa==='apagada'&&nevoa&&!luz)elo=undefined;
+
+  const guardarElo=(n,l,guardada)=>{
+   const novo={id:item.id,nevoa:n?assinarNevoa(n):'apagada',luz:assinarLuz(l,config.giro),...(guardada?{guardada}:{})};
+   if(JSON.stringify(novo)!==JSON.stringify(m[ELO]))muda[ELO]=novo;
+  };
+  const porNevoa=n=>{muda[NEVOA]=n;nevoa=n;};
+  const porLuz=l=>{trocadas.set(l.id,l);luz=l;};
+
+  if(!elo){
+   if(!nevoa&&!luz&&!juntar){if(m[ELO]!==undefined)muda[ELO]=undefined;fechar();continue;}
+   if(!config.auto&&!juntar){fechar();continue;}
+   if(!luz){
+    if(luzes.length-removidas.size+criadas.length>=limite){cheia=true;if(juntar)muda[JUNTAR]=undefined;fechar();continue;}
+    luz=luzNova(item,novoId());
+    if(nevoa)luz=luzDaNevoa(luz,nevoa,item,medidas);
+    criadas.push(luz);muda[TEMPEST_TOKEN]=luz.id;
+   }else if(nevoa&&luz.enabled!==false)porLuz(luzDaNevoa(luz,nevoa,item,medidas));
+   if(!nevoa&&luz.enabled!==false)porNevoa(nevoaDaLuz(nevoaNova(item),luz,item,medidas));
+   if(juntar)muda[JUNTAR]=undefined;
+   guardarElo(nevoa,luz);fechar();continue;
+  }
+  if(juntar)muda[JUNTAR]=undefined;
+
+  if(!luz){ // Apagaram a luz no Tempest!: a da névoa sai junto.
+   if(nevoa)muda[NEVOA]=undefined;
+   muda[ELO]=undefined;fechar();continue;
+  }
+  if(!nevoa&&elo.nevoa!=='apagada'){ // Apagaram a luz no Dynamic Fog.
+   muda[ELO]=undefined;
+   // Ícone solto no mapa é do Tempest!: fica lá, só deixa de ser espelhado.
+   if(marcador)muda[SEPARADA]=true;
+   else{removidas.add(luz.id);muda[TEMPEST_TOKEN]=undefined;}
+   fechar();continue;
+  }
+  if(alternar)porLuz({...luz,enabled:luz.enabled===false});
+  const acesa=luz.enabled!==false;
+  const luzMudou=assinarLuz(luz,config.giro)!==elo.luz;
+  let guardada=elo.guardada;
+  if(luzMudou){
+   if(!acesa){
+    if(nevoa){guardada=nevoa;muda[NEVOA]=undefined;nevoa=undefined;}
+   }else{
+    const nova=nevoaDaLuz(nevoa??guardada??nevoaNova(item),luz,item,medidas);
+    if(!nevoa||assinarNevoa(nova)!==assinarNevoa(nevoa))porNevoa(nova);
+    guardada=undefined;
+   }
+  }else if(nevoa&&assinarNevoa(nevoa)!==elo.nevoa){
+   porLuz({...luzDaNevoa(luz,nevoa,item,medidas),enabled:elo.nevoa==='apagada'?true:acesa});
+   guardada=undefined;
+  }
+  guardarElo(nevoa,luz,guardada);fechar();
+ }
+ const mudou=trocadas.size||removidas.size||criadas.length;
+ return {luzes:mudou?[...luzes.filter(l=>!removidas.has(l.id)).map(l=>trocadas.has(l.id)?enxugar(trocadas.get(l.id)):l),...criadas.map(enxugar)]:null,tokens,cheia};
+}
