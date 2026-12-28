@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planejar,lerConfig,resumo,NEVOA,TEMPEST_TOKEN,TEMPEST_ICONE,ELO,SEPARADA,ALTERNAR,JUNTAR} from '../lanterna/nucleo.js';
+import {planejar,ehNova,criarDisjuntor,desfazer,lerConfig,resumo,NEVOA,TEMPEST_TOKEN,TEMPEST_ICONE,ELO,SEPARADA,ALTERNAR,JUNTAR} from '../lanterna/nucleo.js';
 
 const token=(metadata={},extra={})=>({id:'t1',type:'IMAGE',layer:'CHARACTER',position:{x:10,y:20},scale:{x:1,y:1},metadata,...extra});
 const nevoa=(raio=6,extra={})=>({attenuationRadius:raio*150,sourceRadius:25,falloff:.2,...extra});
 /** Sala de mentira: aplica o plano até nada mais mudar. */
 function sala(itens,luzes=[],opcoes={}){
- const s={itens,luzes,cheia:false,config:lerConfig(),limite:16,n:0,...opcoes};
+ const s={itens,luzes,cheia:false,config:lerConfig(),limite:16,n:0,nova:()=>true,...opcoes};
  s.rodar=()=>{
   for(let volta=0;volta<5;volta++){
-   const p=planejar({itens:s.itens,luzes:s.luzes,dpi:150,config:s.config,limite:s.limite,novoId:()=>`luz${++s.n}`});
+   const p=planejar({itens:s.itens,luzes:s.luzes,dpi:150,config:s.config,limite:s.limite,nova:s.nova,novoId:()=>`luz${++s.n}`});
    s.cheia=p.cheia;
    if(!p.luzes&&!p.tokens.size)return s;
    if(p.luzes)s.luzes=p.luzes;
@@ -107,4 +107,29 @@ test('círculo desenhado conta o raio a partir da borda; outras formas ficam de 
 test('mover o token não dispara nova cópia',()=>{
  const a=token({[NEVOA]:nevoa()});
  assert.equal(resumo([a]),resumo([{...a,position:{x:999,y:0}}]));
+});
+test('luzes que já estavam na cena não são juntadas sozinhas',()=>{
+ const antigas=Array.from({length:12},(_,i)=>token({[NEVOA]:nevoa()},{id:`v${i}`}));
+ const s=sala(antigas,[],{nova:i=>ehNova(i,null)});
+ assert.equal(s.luzes.length,0);
+ s.itens[0].metadata[JUNTAR]=true;s.rodar();assert.equal(s.luzes.length,1);
+});
+test('só conta como nova a luz posta depois, o ícone do Tempest! e a cópia de token juntado',()=>{
+ const vistos=new Map([['t1',false],['t2',true]]);
+ assert.equal(ehNova(token({[NEVOA]:nevoa()}),vistos),true);
+ assert.equal(ehNova(token({[NEVOA]:nevoa()},{id:'t2'}),vistos),false);
+ assert.equal(ehNova(token({[NEVOA]:nevoa()},{id:'t3'}),vistos),false);
+ assert.equal(ehNova(token({[TEMPEST_ICONE]:'a'},{id:'t3'}),vistos),true);
+ assert.equal(ehNova(token({[ELO]:{id:'t1'}},{id:'t3'}),vistos),true);
+});
+test('disjuntor abre com gravações demais ou falhas seguidas',()=>{
+ const a=criarDisjuntor({maximo:3,janela:1000});
+ a.gravou(0);a.gravou(900);a.gravou(1500);assert.equal(a.aberto,false);a.gravou(1600);assert.equal(a.aberto,true);
+ const b=criarDisjuntor();b.falhou();b.falhou();b.gravou(0);b.falhou();b.falhou();assert.equal(b.aberto,false);b.falhou();assert.equal(b.aberto,true);
+});
+test('desfazer tira as luzes juntadas do Tempest! e mantém a névoa',()=>{
+ const s=sala([token({[NEVOA]:nevoa()})]);
+ const p=desfazer({itens:s.itens,luzes:[...s.luzes,{id:'z',item:'outro'}]});
+ assert.deepEqual(p.luzes.map(l=>l.id),['z']);
+ assert.deepEqual(Object.keys(p.tokens.get('t1')).sort(),[ELO,TEMPEST_TOKEN].sort());
 });

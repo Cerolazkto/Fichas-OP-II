@@ -7,6 +7,8 @@ Extensão comunitária **não oficial** para Owlbear Rodeo. A v0.1.15 consolidou
 A pasta `lanterna/` é outra extensão, com manifesto próprio (`lanterna/manifest.json`). Ela mantém iguais a luz do **Tempest!** e a do **Dynamic Fog**, que continuam instaladas na sala: raio, cone, direção, acender, apagar e remover passam de uma para a outra. As regras ficam em `lanterna/nucleo.js`.
 
 - Quem copia é o navegador do mestre, que precisa estar na sala.
+- Só luzes postas com a extensão aberta são juntadas sozinhas. As que já estavam na cena são juntadas pelo menu do token, porque cada luz pesa no Tempest!.
+- Se houver gravações demais ou falhas seguidas, a cópia para sozinha até recarregar a página.
 - Personagens ganham luz primária na névoa; objetos ganham luz secundária.
 - Cor, brilho e animação são só do Tempest!; borda e tipo são só do Dynamic Fog.
 - Funciona em imagens e círculos. Nas outras formas o Dynamic Fog acende a luz no canto do desenho.
