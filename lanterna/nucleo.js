@@ -67,6 +67,44 @@ function luzDaNevoa(luz,n,item,{dpi,giro}){
  return nova;
 }
 
+/**
+ * Luz posta agora, com a extensão aberta. As que já estavam na cena ficam como estão:
+ * juntar todas de uma vez pesa demais no Tempest!.
+ * vistos: Map(id do token -> tinha luz) da leitura anterior; null na primeira leitura da cena.
+ */
+export function ehNova(item,vistos){
+ if(!vistos)return false;
+ const m=item.metadata||{};
+ const copia=objeto(m[ELO])&&m[ELO].id!==item.id;
+ return copia||vistos.get(item.id)===false||(!vistos.has(item.id)&&m[TEMPEST_ICONE]!==undefined);
+}
+export const temLuz=item=>[NEVOA,TEMPEST_TOKEN,TEMPEST_ICONE].some(k=>item.metadata?.[k]!==undefined);
+
+/** Disjuntor: recusa gravar quando há gravações demais em pouco tempo ou falhas seguidas. */
+export function criarDisjuntor({maximo=20,janela=10000,falhas=3}={}){
+ let horas=[],seguidas=0,aberto=false;
+ return {
+  get aberto(){return aberto;},
+  gravou(agora){horas=horas.filter(h=>agora-h<janela);horas.push(agora);seguidas=0;if(horas.length>=maximo)aberto=true;},
+  falhou(){if(++seguidas>=falhas)aberto=true;}
+ 
+ };
+}
+
+/** Tira do Tempest! as luzes juntadas e desfaz a ligação. A luz da névoa fica. */
+export function desfazer({itens,luzes}){
+ const tokens=new Map(),fora=new Set();
+ for(const item of itens){
+  const m=item.metadata||{};
+  if(!objeto(m[ELO]))continue;
+  const muda={[ELO]:undefined};
+  if(objeto(m[ELO].guardada)&&!m[NEVOA])muda[NEVOA]=m[ELO].guardada;
+  if(m[TEMPEST_ICONE]===undefined){fora.add(item.id);muda[TEMPEST_TOKEN]=undefined;}
+  tokens.set(item.id,muda);
+ }
+ return {luzes:luzes.filter(l=>!fora.has(l.item)),tokens};
+}
+
 /** Texto que só muda quando algo importante para as luzes muda (mover o token não conta). */
 export const resumo=itens=>JSON.stringify(itens.flatMap(i=>{
  const m=i.metadata||{};
@@ -78,7 +116,7 @@ export const resumo=itens=>JSON.stringify(itens.flatMap(i=>{
  * Quem mudou desde então manda; a outra acompanha.
  * Devolve {luzes: lista nova ou null, tokens: Map(id -> {chave: valor|undefined}), cheia}.
  */
-export function planejar({itens,luzes,dpi=150,config=lerConfig(),limite=LIMITE_PADRAO,novoId}){
+export function planejar({itens,luzes,dpi=150,config=lerConfig(),limite=LIMITE_PADRAO,novoId,nova=()=>false}){
  const medidas={dpi,giro:config.giro};
  const porItem=new Map(luzes.map(l=>[l.item,completar(l)]));
  const trocadas=new Map(),removidas=new Set(),criadas=[],tokens=new Map();
@@ -99,18 +137,18 @@ export function planejar({itens,luzes,dpi=150,config=lerConfig(),limite=LIMITE_P
   if(m[SEPARADA]!==undefined){if(m[ELO]!==undefined)muda[ELO]=undefined;fechar();continue;}
   // Etiqueta sem luz: o Tempest! ainda vai criar a dele (cópia de token, por exemplo).
   if(etiqueta&&!luz){fechar();continue;}
-  if(elo&&elo.nevoa==='apagada'&&nevoa&&!luz)elo=undefined;
+  if(elo&&elo.nevoa==='apagada'&&nevoa&&!luz){elo=undefined;muda[ELO]=undefined;}
 
   const guardarElo=(n,l,guardada)=>{
    const novo={id:item.id,nevoa:n?assinarNevoa(n):'apagada',luz:assinarLuz(l,config.giro),...(guardada?{guardada}:{})};
    if(JSON.stringify(novo)!==JSON.stringify(m[ELO]))muda[ELO]=novo;
   };
   const porNevoa=n=>{muda[NEVOA]=n;nevoa=n;};
-  const porLuz=l=>{trocadas.set(l.id,l);luz=l;};
+  const porLuz=l=>{if(JSON.stringify(enxugar(l))!==JSON.stringify(enxugar(luz)))trocadas.set(l.id,l);luz=l;};
 
   if(!elo){
    if(!nevoa&&!luz&&!juntar){if(m[ELO]!==undefined)muda[ELO]=undefined;fechar();continue;}
-   if(!config.auto&&!juntar){fechar();continue;}
+   if(!juntar&&!(config.auto&&nova(item))){fechar();continue;}
    if(!luz){
     if(luzes.length-removidas.size+criadas.length>=limite){cheia=true;if(juntar)muda[JUNTAR]=undefined;fechar();continue;}
     luz=luzNova(item,novoId());
