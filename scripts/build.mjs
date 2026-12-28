@@ -23,6 +23,9 @@ async function traverse(file){
  }
 }
 await traverse('app.js');
+// Extensão irmã "Lanterna única", publicada na subpasta lanterna/.
+for(const file of ['manifest.json','icone.svg','fundo.html','painel.html','LICENCAS.txt'])required.add(`lanterna/${file}`);
+for(const file of ['lanterna/fundo.js','lanterna/painel.js']){required.add(file);await traverse(file);}
 // Um módulo com erro de sintaxe impede a extensão de abrir, mesmo se todos os arquivos existirem.
 // Valide ANTES de copiar dist/: o build deve falhar e evitar uma publicação quebrada.
 for(const file of [...required].filter(f=>f.endsWith('.js'))){

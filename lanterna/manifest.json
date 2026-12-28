@@ -1,0 +1,16 @@
+{
+  "name": "Lanterna única",
+  "version": "1.0.0",
+  "manifest_version": 1,
+  "description": "Uma luz só para o Tempest! e o Dynamic Fog. Projeto não oficial.",
+  "author": "Comunidade — projeto independente",
+  "icon": "/lanterna/icone.svg",
+  "action": {
+    "title": "Lanterna única",
+    "icon": "/lanterna/icone.svg",
+    "popover": "/lanterna/painel.html",
+    "width": 320,
+    "height": 330
+  },
+  "background_url": "/lanterna/fundo.html"
+}
