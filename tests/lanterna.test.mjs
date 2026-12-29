@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {alcances,climaDaHora,DIRECOES,empacotar,horaAgora,luzesNoMapa,programa,trechos,vagas,valores} from '../lanterna/noite.js';
+import {CAMADAS,alcances,climaDaHora,DIRECOES,empacotar,horaAgora,luzesNoMapa,programa,trechos,vagas,valores} from '../lanterna/noite.js';
 import {trocarNoite,planejar,ehNova,criarDisjuntor,desfazer,lerConfig,resumo,NEVOA,TEMPEST_TOKEN,TEMPEST_ICONE,ELO,SEPARADA,ALTERNAR,JUNTAR} from '../lanterna/nucleo.js';
 
 const token=(metadata={},extra={})=>({id:'t1',type:'IMAGE',layer:'CHARACTER',position:{x:10,y:20},scale:{x:1,y:1},metadata,...extra});
@@ -187,12 +187,23 @@ test('o programa não muda ao ligar, desligar, mover ou pôr luz dentro das vaga
  const itens=[token({},{rotation:0})];
  const acesas=luzesNoMapa([{id:'a',item:'t1'},{id:'b',item:'t1',intensity:0},{id:'c',item:'t1',enabled:false},{id:'d',item:'sumiu'}],itens,150);
  assert.deepEqual(acesas.map(l=>[l.id,l.alcance]),[['a',1200]]);
- const nomes=l=>valores({n:4,luzes:l,unidade:150,clima:climaDaHora(23),nevoa:null,sombraDe:x=>empacotar(alcances(x,[],150),x.alcance)}).map(u=>u.name).join();
+ const nomes=l=>valores({n:4,luzes:l,unidade:150,clima:climaDaHora(23),sombraDe:x=>empacotar(alcances(x,[],150),x.alcance)}).map(u=>u.name).join();
  assert.equal(nomes(acesas),nomes([]));
  const usados=new Set(nomes([]).split(','));
- for(const [,nome] of programa(4).matchAll(/uniform (?:float|vec\d) (\w+);/g))if(!['time','size'].includes(nome))assert.ok(usados.has(nome),nome);
+ for(const [,nome] of programa(4).matchAll(/uniform (?:float|vec\d) (\w+);/g))if(!['time','camada'].includes(nome))assert.ok(usados.has(nome),nome);
 });
 test('hora que passa sozinha dá a volta na meia-noite',()=>{
  assert.equal(horaAgora({hour:23,pace:1,since:1000},1000+3*60000),2);
  assert.ok(climaDaHora(23).bright<climaDaHora(12).bright);assert.ok(Number.isFinite(climaDaHora(24).bright));
+});
+test('a noite não disputa a camada POST_PROCESS com o Tempest!',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const desenho=await readFile('lanterna/desenho.js','utf8');
+ assert.doesNotMatch(desenho,/POST_PROCESS/);assert.match(desenho,/layer\('RULER'\)/);
+ assert.doesNotMatch(programa(4),/scene/);
+ assert.deepEqual(CAMADAS.map(c=>c.mistura),['COLOR','MODULATE']);
+});
+test('luz "dia e noite" do Tempest! passa a respeitar as paredes',()=>{
+ const s=sala([],[{id:'x',item:'outro',day:true}]);
+ assert.equal(s.luzes[0].day??false,false);assert.equal(s.luzes[0].walls,false);
 });
