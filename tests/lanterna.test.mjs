@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planejar,ehNova,criarDisjuntor,desfazer,lerConfig,resumo,NEVOA,TEMPEST_TOKEN,TEMPEST_ICONE,ELO,SEPARADA,ALTERNAR,JUNTAR} from '../lanterna/nucleo.js';
+import {alcances,climaDaHora,DIRECOES,empacotar,horaAgora,luzesNoMapa,programa,trechos,vagas,valores} from '../lanterna/noite.js';
+import {trocarNoite,planejar,ehNova,criarDisjuntor,desfazer,lerConfig,resumo,NEVOA,TEMPEST_TOKEN,TEMPEST_ICONE,ELO,SEPARADA,ALTERNAR,JUNTAR} from '../lanterna/nucleo.js';
 
 const token=(metadata={},extra={})=>({id:'t1',type:'IMAGE',layer:'CHARACTER',position:{x:10,y:20},scale:{x:1,y:1},metadata,...extra});
 const nevoa=(raio=6,extra={})=>({attenuationRadius:raio*150,sourceRadius:25,falloff:.2,...extra});
@@ -43,16 +44,16 @@ test('mudar o raio ou o cone em um lado muda no outro e preserva o que é só de
 test('apagar e acender guarda os ajustes da névoa',()=>{
  const s=sala([token({[NEVOA]:nevoa(6,{falloff:1.5,lightType:'SECONDARY'})})]);
  s.itens[0].metadata[ALTERNAR]=true;s.rodar();
- assert.equal(s.luzes[0].enabled,false);assert.equal(s.itens[0].metadata[NEVOA],undefined);assert.equal(s.itens[0].metadata[ALTERNAR],undefined);
+ assert.equal(s.luzes[0].intensity,0);assert.notEqual(s.luzes[0].enabled,false);assert.equal(s.itens[0].metadata[NEVOA],undefined);assert.equal(s.itens[0].metadata[ALTERNAR],undefined);
  s.itens[0].metadata[ALTERNAR]=true;s.rodar();
- assert.notEqual(s.luzes[0].enabled,false);
+ assert.notEqual(s.luzes[0].intensity,0);
  assert.deepEqual([s.itens[0].metadata[NEVOA].falloff,s.itens[0].metadata[NEVOA].lightType],[1.5,'SECONDARY']);
 });
 test('pôr a luz da névoa de volta reacende a do Tempest!',()=>{
  const s=sala([token({[NEVOA]:nevoa()})]);
  s.itens[0].metadata[ALTERNAR]=true;s.rodar();
  s.itens[0].metadata[NEVOA]=nevoa(9);s.rodar();
- assert.notEqual(s.luzes[0].enabled,false);assert.equal(s.luzes[0].radius,9);
+ assert.notEqual(s.luzes[0].intensity,0);assert.equal(s.luzes[0].radius,9);
 });
 test('remover de um lado remove do outro',()=>{
  const a=sala([token({[NEVOA]:nevoa()})]);
@@ -132,4 +133,66 @@ test('desfazer tira as luzes juntadas do Tempest! e mantém a névoa',()=>{
  const p=desfazer({itens:s.itens,luzes:[...s.luzes,{id:'z',item:'outro'}]});
  assert.deepEqual(p.luzes.map(l=>l.id),['z']);
  assert.deepEqual(Object.keys(p.tokens.get('t1')).sort(),[ELO,TEMPEST_TOKEN].sort());
+});
+test('desenhando pela Lanterna, o Tempest! não calcula paredes; desligado, nada muda',()=>{
+ const soltas=()=>[{id:'x',item:'outro'},{id:'y',item:'outro2',walls:false}];
+ assert.deepEqual(sala([],soltas()).luzes.map(l=>l.walls),[false,false]);
+ assert.equal(sala([token({[NEVOA]:nevoa()})]).luzes[0].walls,false);
+ const config=lerConfig({desenhar:false});
+ assert.deepEqual(sala([],soltas(),{config}).luzes,soltas());
+ assert.equal(sala([token({[NEVOA]:nevoa()})],[],{config}).luzes[0].walls,undefined);
+});
+test('reacender devolve o brilho escolhido, inclusive depois do olho do Tempest!',()=>{
+ const s=sala([token({[TEMPEST_TOKEN]:'a'})],[{id:'a',item:'t1',intensity:.4}]);
+ const alternar=()=>{s.itens[0].metadata[ALTERNAR]=true;s.rodar();};
+ alternar();assert.equal(s.luzes[0].intensity,0);
+ alternar();assert.equal(s.luzes[0].intensity,.4);
+ s.luzes[0]={...s.luzes[0],enabled:false};s.rodar();assert.equal(s.itens[0].metadata[NEVOA],undefined);
+ alternar();assert.notEqual(s.luzes[0].enabled,false);assert.equal(s.luzes[0].intensity,.4);assert.ok(s.itens[0].metadata[NEVOA]);
+});
+test('a hora do dia passa para a Lanterna e volta ao desligar',()=>{
+ const estado={v:1,looks:[{time:{enabled:true,hour:23},filters:[]},{zone:'z1'}]};
+ const ida=trocarNoite({estado,noite:undefined,desenhar:true});
+ assert.equal(ida.noite.hour,23);assert.equal(ida.visuais[0].time.enabled,false);assert.equal(ida.visuais[1].zone,'z1');
+ const depois={...estado,looks:ida.visuais};
+ assert.equal(trocarNoite({estado:depois,noite:ida.noite,desenhar:true}),null);
+ const volta=trocarNoite({estado:depois,noite:{...ida.noite,hour:5},desenhar:false});
+ assert.deepEqual([volta.visuais[0].time.enabled,volta.visuais[0].time.hour,volta.noite],[true,5,undefined]);
+ assert.equal(trocarNoite({estado,noite:undefined,desenhar:false}),null);
+});
+const parede=(pontos,extra={})=>({type:'WALL',visible:true,doubleSided:true,position:{x:0,y:0},rotation:0,scale:{x:1,y:1},points:pontos,...extra});
+test('a luz para na parede e segue nas outras direções',()=>{
+ const luz={x:0,y:0,alcance:1000};
+ const p=trechos([parede([{x:300,y:-200},{x:300,y:200}])]);
+ const a=alcances(luz,p,150);
+ assert.ok(Math.abs(a[0]-300)<1e-6);assert.equal(a[DIRECOES/2],1000);assert.equal(a[DIRECOES/4],1000);
+ assert.equal(alcances(luz,trechos([parede([{x:300,y:-200},{x:300,y:200}],{visible:false})]),150)[0],1000);
+ const atras=alcances({...luz,x:20,y:0},trechos([parede([{x:0,y:-200},{x:0,y:200}])]),150);
+ assert.equal(atras[DIRECOES/2],1000,'em cima da parede ilumina os dois lados');
+});
+test('parede de um lado só barra apenas de um lado',()=>{
+ const p=trechos([parede([{x:0,y:-500},{x:0,y:500}],{doubleSided:false})]);
+ const direita=alcances({x:300,y:0,alcance:1000},p,150)[DIRECOES/2],esquerda=alcances({x:-300,y:0,alcance:1000},p,150)[0];
+ assert.deepEqual([direita,esquerda].map(Math.round).sort((a,b)=>a-b),[300,1000]);
+});
+test('empacotar guarda duas distâncias por número sem perder precisão',()=>{
+ const longe=Float64Array.from({length:DIRECOES},(_,i)=>i*7),f=empacotar(longe,1200);
+ const abrir=v=>[Math.floor(v/4096),v%4096].map(q=>q*1200/4095);
+ assert.equal(f.length,32);
+ [...abrir(f[3].x),...abrir(f[3].y),...abrir(f[3].z)].forEach((d,k)=>assert.ok(Math.abs(d-longe[15+k])<.2));
+});
+test('o programa não muda ao ligar, desligar, mover ou pôr luz dentro das vagas',()=>{
+ assert.deepEqual([vagas(0),vagas(4),vagas(5),vagas(2,8),vagas(40)],[4,4,8,8,16]);
+ assert.equal(programa(4),programa(4));
+ const itens=[token({},{rotation:0})];
+ const acesas=luzesNoMapa([{id:'a',item:'t1'},{id:'b',item:'t1',intensity:0},{id:'c',item:'t1',enabled:false},{id:'d',item:'sumiu'}],itens,150);
+ assert.deepEqual(acesas.map(l=>[l.id,l.alcance]),[['a',1200]]);
+ const nomes=l=>valores({n:4,luzes:l,unidade:150,clima:climaDaHora(23),nevoa:null,sombraDe:x=>empacotar(alcances(x,[],150),x.alcance)}).map(u=>u.name).join();
+ assert.equal(nomes(acesas),nomes([]));
+ const usados=new Set(nomes([]).split(','));
+ for(const [,nome] of programa(4).matchAll(/uniform (?:float|vec\d) (\w+);/g))if(!['time','size'].includes(nome))assert.ok(usados.has(nome),nome);
+});
+test('hora que passa sozinha dá a volta na meia-noite',()=>{
+ assert.equal(horaAgora({hour:23,pace:1,since:1000},1000+3*60000),2);
+ assert.ok(climaDaHora(23).bright<climaDaHora(12).bright);assert.ok(Number.isFinite(climaDaHora(24).bright));
 });

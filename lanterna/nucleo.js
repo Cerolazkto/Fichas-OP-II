@@ -12,6 +12,8 @@ export const ELO=`${ID}/elo`;
 export const SEPARADA=`${ID}/separada`;
 export const ALTERNAR=`${ID}/alternar`;
 export const JUNTAR=`${ID}/juntar`;
+// Hora do dia da cena, quando quem desenha é a Lanterna única.
+export const NOITE=`${ID}/noite`;
 export const CONFIG=`${ID}/config`;
 
 export const LIMITE_PADRAO=16;
@@ -27,12 +29,12 @@ export const girar=g=>{const r=((g%360)+360)%360;return r>180?r-360:r;};
 
 export function lerConfig(valor){
  const c=objeto(valor)?valor:{};
- return {auto:c.auto!==false,giro:[0,90,180,270].includes(c.giro)?c.giro:0};
+ return {auto:c.auto!==false,desenhar:c.desenhar!==false,giro:[0,90,180,270].includes(c.giro)?c.giro:0};
 }
 
 // O Tempest! não grava o que está no valor padrão, então é preciso completar ao ler.
 const PADRAO={x:0,y:0,radius:8,color:'#ffb15c',intensity:.9,animation:'flicker',flicker:.5,speed:1,day:false,shape:'circle',spread:60,aim:0,zone:'scene',walls:true,enabled:true};
-const completar=l=>{const c={...PADRAO,...l};return {...c,bright:numero(l.bright,c.radius/2)};};
+export const completar=l=>{const c={...PADRAO,...l};return {...c,bright:numero(l.bright,c.radius/2)};};
 const enxugar=l=>Object.fromEntries(Object.entries(l).filter(([k,v])=>k==='bright'?v!==l.radius/2:v!==PADRAO[k]));
 
 /** Só imagens e círculos: nas outras formas o Dynamic Fog acende a luz no canto, não no centro. */
@@ -41,11 +43,16 @@ export const aceita=item=>item.type==='IMAGE'||(item.type==='SHAPE'&&item.shapeT
 // No círculo desenhado, o Tempest! mede a luz a partir da borda; a névoa, a partir do centro.
 const borda=item=>item.type==='SHAPE'?Math.abs(numero(item.width,0)*numero(item.scale?.x,1))/2:0;
 
+// Apagada pela Lanterna única = brilho 0. O Tempest! refaz todo o desenho quando uma luz some da
+// lista; mudar só o brilho não custa nada.
+export const acesa=l=>l.enabled!==false&&l.intensity>0;
+const acender=(l,brilho)=>({...l,enabled:true,intensity:l.intensity>0?l.intensity:brilho||PADRAO.intensity});
+
 const assinarNevoa=n=>JSON.stringify([n.attenuationRadius,n.outerAngle??360,(n.outerAngle??360)<360?girar(numero(n.rotation,0)):0]);
-const assinarLuz=(l,giro)=>JSON.stringify([l.enabled!==false,l.radius,l.shape==='cone'?[l.spread,l.aim,giro]:0]);
+const assinarLuz=(l,giro)=>JSON.stringify([acesa(l),l.radius,l.shape==='cone'?[l.spread,l.aim,giro]:0]);
 
 // Os valores padrão são os da "tocha" do Tempest!.
-const luzNova=(item,id)=>completar({id,item:item.id,x:Math.round(item.position?.x??0),y:Math.round(item.position?.y??0)});
+const luzNova=(item,id,desenhar)=>completar({walls:!desenhar,id,item:item.id,x:Math.round(item.position?.x??0),y:Math.round(item.position?.y??0)});
 function nevoaNova(item){
  // Personagem enxerga com a própria luz; objeto só aparece quando alguém o vê.
  const personagem=item.layer==='CHARACTER'||item.layer==='MOUNT';
@@ -91,6 +98,24 @@ export function criarDisjuntor({maximo=20,janela=10000,falhas=3}={}){
  };
 }
 
+/**
+ * Passa a hora do dia do Tempest! para a Lanterna única, ou devolve.
+ * Sem hora do dia, o Tempest! não desenha luz nenhuma, mas o painel dele continua editando todas.
+ * Devolve null quando não há o que mudar.
+ */
+export function trocarNoite({estado,noite,desenhar}){
+ const visuais=Array.isArray(estado?.looks)?estado.looks:[];
+ const i=visuais.findIndex(v=>objeto(v)&&(v.zone??'scene')==='scene');
+ const hora=objeto(visuais[i]?.time)?visuais[i].time:{};
+ const comHora=time=>i<0?[{zone:'scene',time},...visuais]:visuais.map((v,k)=>k===i?{...v,time}:v);
+ if(desenhar){
+  if(hora.enabled===true)return {noite:hora,visuais:comHora({...hora,enabled:false})};
+  return objeto(noite)?null:{noite:{...hora,enabled:false}};
+ }
+ if(!objeto(noite))return null;
+ return {noite:undefined,visuais:noite.enabled?comHora(noite):visuais,devolver:true};
+}
+
 /** Tira do Tempest! as luzes juntadas e desfaz a ligação. A luz da névoa fica. */
 export function desfazer({itens,luzes}){
  const tokens=new Map(),fora=new Set();
@@ -118,9 +143,14 @@ export const resumo=itens=>JSON.stringify(itens.flatMap(i=>{
  */
 export function planejar({itens,luzes,dpi=150,config=lerConfig(),limite=LIMITE_PADRAO,novoId,nova=()=>false}){
  const medidas={dpi,giro:config.giro};
- const porItem=new Map(luzes.map(l=>[l.item,completar(l)]));
  const trocadas=new Map(),removidas=new Set(),criadas=[],tokens=new Map();
  let cheia=false;
+ // Quem desenha as luzes paradas nas paredes é a Lanterna única: no Tempest! esse cálculo trava o navegador.
+ const porItem=new Map(luzes.map(l=>{
+  const c=completar(l);
+  if(config.desenhar&&c.walls!==false){c.walls=false;trocadas.set(c.id,c);}
+  return [c.item,c];
+ }));
  for(const item of itens){
   const m=item.metadata||{};
   if(!aceita(item)||!MARCAS.some(k=>m[k]!==undefined))continue;
@@ -140,7 +170,7 @@ export function planejar({itens,luzes,dpi=150,config=lerConfig(),limite=LIMITE_P
   if(elo&&elo.nevoa==='apagada'&&nevoa&&!luz){elo=undefined;muda[ELO]=undefined;}
 
   const guardarElo=(n,l,guardada)=>{
-   const novo={id:item.id,nevoa:n?assinarNevoa(n):'apagada',luz:assinarLuz(l,config.giro),...(guardada?{guardada}:{})};
+   const novo={id:item.id,nevoa:n?assinarNevoa(n):'apagada',luz:assinarLuz(l,config.giro),brilho:l.intensity>0?l.intensity:elo?.brilho??PADRAO.intensity,...(guardada?{guardada}:{})};
    if(JSON.stringify(novo)!==JSON.stringify(m[ELO]))muda[ELO]=novo;
   };
   const porNevoa=n=>{muda[NEVOA]=n;nevoa=n;};
@@ -151,11 +181,11 @@ export function planejar({itens,luzes,dpi=150,config=lerConfig(),limite=LIMITE_P
    if(!juntar&&!(config.auto&&nova(item))){fechar();continue;}
    if(!luz){
     if(luzes.length-removidas.size+criadas.length>=limite){cheia=true;if(juntar)muda[JUNTAR]=undefined;fechar();continue;}
-    luz=luzNova(item,novoId());
+    luz=luzNova(item,novoId(),config.desenhar);
     if(nevoa)luz=luzDaNevoa(luz,nevoa,item,medidas);
     criadas.push(luz);muda[TEMPEST_TOKEN]=luz.id;
-   }else if(nevoa&&luz.enabled!==false)porLuz(luzDaNevoa(luz,nevoa,item,medidas));
-   if(!nevoa&&luz.enabled!==false)porNevoa(nevoaDaLuz(nevoaNova(item),luz,item,medidas));
+   }else if(nevoa&&acesa(luz))porLuz(luzDaNevoa(luz,nevoa,item,medidas));
+   if(!nevoa&&acesa(luz))porNevoa(nevoaDaLuz(nevoaNova(item),luz,item,medidas));
    if(juntar)muda[JUNTAR]=undefined;
    guardarElo(nevoa,luz);fechar();continue;
   }
@@ -172,12 +202,11 @@ export function planejar({itens,luzes,dpi=150,config=lerConfig(),limite=LIMITE_P
    else{removidas.add(luz.id);muda[TEMPEST_TOKEN]=undefined;}
    fechar();continue;
   }
-  if(alternar)porLuz({...luz,enabled:luz.enabled===false});
-  const acesa=luz.enabled!==false;
+  if(alternar)porLuz(acesa(luz)?{...luz,intensity:0}:acender(luz,elo.brilho));
   const luzMudou=assinarLuz(luz,config.giro)!==elo.luz;
   let guardada=elo.guardada;
   if(luzMudou){
-   if(!acesa){
+   if(!acesa(luz)){
     if(nevoa){guardada=nevoa;muda[NEVOA]=undefined;nevoa=undefined;}
    }else{
     const nova=nevoaDaLuz(nevoa??guardada??nevoaNova(item),luz,item,medidas);
@@ -185,7 +214,8 @@ export function planejar({itens,luzes,dpi=150,config=lerConfig(),limite=LIMITE_P
     guardada=undefined;
    }
   }else if(nevoa&&assinarNevoa(nevoa)!==elo.nevoa){
-   porLuz({...luzDaNevoa(luz,nevoa,item,medidas),enabled:elo.nevoa==='apagada'?true:acesa});
+   const nova=luzDaNevoa(luz,nevoa,item,medidas);
+   porLuz(elo.nevoa==='apagada'?acender(nova,elo.brilho):nova);
    guardada=undefined;
   }
   guardarElo(nevoa,luz,guardada);fechar();

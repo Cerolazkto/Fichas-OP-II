@@ -1,5 +1,6 @@
 import OBR from './obr-sdk.js';
-import {ID,NEVOA,TEMPEST,TEMPEST_AJUSTES,TEMPEST_TOKEN,TEMPEST_ICONE,ELO,SEPARADA,ALTERNAR,JUNTAR,CONFIG,LIMITE_PADRAO,aceita,criarDisjuntor,ehNova,lerConfig,planejar,resumo,temLuz} from './nucleo.js';
+import {iniciarDesenho} from './desenho.js';
+import {ID,NEVOA,TEMPEST,TEMPEST_AJUSTES,TEMPEST_TOKEN,TEMPEST_ICONE,ELO,SEPARADA,ALTERNAR,JUNTAR,CONFIG,NOITE,LIMITE_PADRAO,aceita,criarDisjuntor,ehNova,lerConfig,planejar,resumo,temLuz,trocarNoite} from './nucleo.js';
 
 const icone=new URL('./icone.svg',import.meta.url).href;
 const avisar=erro=>console.error('[Lanterna única]',erro);
@@ -24,13 +25,23 @@ async function sincronizar(){
  const pedido=sala[TEMPEST_AJUSTES]?.limits?.lamps;
  const limite=Number.isInteger(pedido)&&pedido>=1&&pedido<=64?pedido:LIMITE_PADRAO;
  const luzes=Array.isArray(estado?.lamps)?estado.lamps:[];
- const plano=planejar({itens,luzes,dpi,limite,config:lerConfig(sala[CONFIG]),novoId,nova:item=>ehNova(item,vistos)});
+ const config=lerConfig(sala[CONFIG]);
+ const troca=trocarNoite({estado,noite:cena[NOITE],desenhar:config.desenhar});
+ const plano=planejar({itens,luzes,dpi,limite,config,novoId,nova:item=>ehNova(item,vistos)});
  if(plano.cheia&&!avisouCheia)OBR.notification.show(`O Tempest! chegou ao limite de ${limite} luzes nesta cena. Aumente em Configurações do Tempest!.`,'WARNING').catch(avisar);
  avisouCheia=plano.cheia;
  const lidos=new Map(itens.map(i=>[i.id,temLuz(i)]));
- if(!plano.luzes&&!plano.tokens.size){vistos=lidos;return;}
+ if(!plano.luzes&&!plano.tokens.size&&!troca){vistos=lidos;return;}
  // Mesma ordem do Tempest!: primeiro a luz, depois a etiqueta no token.
- if(plano.luzes)await OBR.scene.setMetadata({[TEMPEST]:{...(estado??{v:1}),lamps:plano.luzes,rev:novoId()}});
+ const mudaCena={};
+ if(troca)mudaCena[NOITE]=troca.noite;
+ if(plano.luzes||troca?.visuais){
+  let lamps=plano.luzes??luzes;
+  // Ao devolver o desenho, as luzes voltam a parar nas paredes pelo Tempest!.
+  if(troca?.devolver)lamps=lamps.map(({walls,...luz})=>luz);
+  mudaCena[TEMPEST]={...(estado??{v:1}),lamps,...(troca?.visuais?{looks:troca.visuais}:{}),rev:novoId()};
+ }
+ if(Object.keys(mudaCena).length)await OBR.scene.setMetadata(mudaCena);
  if(plano.tokens.size)await OBR.scene.items.updateItems([...plano.tokens.keys()],lista=>{
   for(const item of lista)for(const [chave,valor] of Object.entries(plano.tokens.get(item.id)??{})){
    if(valor===undefined)delete item.metadata[chave];else item.metadata[chave]=valor;
@@ -69,6 +80,7 @@ function menus(){
 }
 
 OBR.onReady(async()=>{
+ iniciarDesenho();
  await menus().catch(avisar);
  OBR.scene.onReadyChange(pronta=>{ultimo='';vistos=null;if(pronta)agendar();});
  OBR.scene.onMetadataChange(agendar);
