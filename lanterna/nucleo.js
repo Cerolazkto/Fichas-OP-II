@@ -148,7 +148,8 @@ export function planejar({itens,luzes,dpi=150,config=lerConfig(),limite=LIMITE_P
  // Quem desenha as luzes paradas nas paredes é a Lanterna única: no Tempest! esse cálculo trava o navegador.
  const porItem=new Map(luzes.map(l=>{
   const c=completar(l);
-  if(config.desenhar&&c.walls!==false){c.walls=false;trocadas.set(c.id,c);}
+  // "Dia e noite" também sai: ela brilharia através das paredes.
+  if(config.desenhar&&(c.walls!==false||c.day)){c.walls=false;c.day=false;trocadas.set(c.id,c);}
   return [c.item,c];
  }));
  for(const item of itens){

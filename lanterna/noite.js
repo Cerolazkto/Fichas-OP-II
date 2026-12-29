@@ -2,6 +2,9 @@
 // O Tempest! confere cada parede em cada ponto da tela, dentro da placa de vídeo. Aqui as paredes são
 // calculadas uma vez no processador: para cada luz, até onde ela chega em 160 direções. A placa só lê
 // esses números, então mudar luzes, portas ou tokens nunca obriga a preparar o programa de novo.
+// A noite é pintada por cima do mapa e por baixo da névoa, misturando cores. Ela não usa a camada
+// POST_PROCESS: lá cada efeito recebe a cena sem os outros, e um efeito do Tempest! apagaria a noite.
+// São duas camadas com o mesmo programa: uma tira a saturação, a outra escurece e tinge.
 // Cores, curvas da hora e brilho seguem o Tempest! (MIT, Jonathan Jorand), para a cena ficar igual.
 import {completar,acesa} from './nucleo.js';
 
@@ -13,8 +16,8 @@ const PASSOS=4095;
 const misturar=(a,b,t)=>a+(b-a)*t;
 const CORES={dawn:'#ffc89a',day:'#ffffff',dusk:'#ff9a52',night:'#3c4f8f'};
 const FASES={
- dawn:{bright:.95,sat:.92,contr:1,amount:.45},day:{bright:1,sat:1,contr:1,amount:.2},
- dusk:{bright:.88,sat:1.05,contr:1.04,amount:.5},night:{bright:.68,sat:.4,contr:1.04,amount:.9}
+ dawn:{bright:.95,sat:.92,amount:.45},day:{bright:1,sat:1,amount:.2},
+ dusk:{bright:.88,sat:1.05,amount:.5},night:{bright:.68,sat:.4,amount:.9}
 };
 const RELOGIO=[[0,'night'],[4.5,'night'],[6,'dawn'],[9,'day'],[16.5,'day'],[19,'dusk'],[21.5,'night'],[24,'night']];
 
@@ -34,7 +37,7 @@ export function climaDaHora(hora,cores={}){
  const t=(hora-h0)/(h1-h0),s=t*t*(3-2*t);
  const ca=tinta(cores[a]??CORES[a],FASES[a].amount),cb=tinta(cores[b]??CORES[b],FASES[b].amount);
  const entre=k=>misturar(FASES[a][k],FASES[b][k],s);
- return {tint:ponto3(ca.map((v,k)=>misturar(v,cb[k],s))),bright:entre('bright'),sat:entre('sat'),contr:entre('contr')};
+ return {tint:ponto3(ca.map((v,k)=>misturar(v,cb[k],s))),bright:entre('bright'),sat:entre('sat')};
 }
 
 const noMapa=(p,item)=>{
@@ -138,15 +141,11 @@ vec3 folha${i}(float k){${busca(i,0,FOLHAS)}}`;
    total=1.0-(1.0-total)*(1.0-a);
   }`;
  return `
-uniform shader scene;
-uniform mat3 view;
-uniform vec2 size;
 uniform float time;
+uniform float camada;
 uniform float unit;
 uniform vec3 tinta;
 uniform vec3 tom;
-uniform vec3 corNevoa;
-uniform float temNevoa;
 float ruido(float x){
  float i=floor(x);float f=fract(x);f=f*f*(3.0-2.0*f);
  return mix(fract(sin(mod(i,512.0)*12.9898)*4375.85),fract(sin(mod(i+1.0,512.0)*12.9898)*4375.85),f);
@@ -193,27 +192,23 @@ ${Array.from({length:n},(_,i)=>somar(i)).join('\n')}
  return vec4(cor/max(total,0.0001)*min(total*3.0,1.0),total);
 }
 half4 main(float2 coord){
- half4 base=scene.eval((vec3(coord,1.0)*view).xy);
- if(base.a<=0.0)return base;
- vec3 antes=vec3(base.rgb)/float(base.a);
- // A névoa cobre o que o jogador não vê: nem noite nem luz aparecem sobre ela.
- float visivel=temNevoa>0.5?smoothstep(0.02,0.06,distance(antes,corNevoa)):1.0;
- if(visivel<=0.0)return base;
- vec3 c=mix(vec3(dot(antes,vec3(0.299,0.587,0.114))),antes,tom.y)*tinta*tom.x;
- c=(c-0.5)*tom.z+0.5;
  vec4 luz=luzes(coord);
- c=mix(c,antes*mix(vec3(1.0),luz.rgb*1.25,0.45),luz.a);
- c=clamp(mix(antes,c,visivel),0.0,1.0);
- return half4(half3(c)*base.a,base.a);
+ // Preto no modo COLOR deixa o que está embaixo em tons de cinza, na medida da opacidade.
+ if(camada<0.5)return half4(0.0,0.0,0.0,half((1.0-min(tom.y,1.0))*(1.0-luz.a)));
+ vec3 fator=mix(tinta*tom.x,mix(vec3(1.0),luz.rgb*1.25,0.45),luz.a);
+ // Luzes somadas passam de 1: divide pelo maior canal para não perder a cor.
+ fator/=max(1.0,max(fator.r,max(fator.g,fator.b)));
+ return half4(half3(clamp(fator,0.0,1.0)),1.0);
 }`;
 }
 
 const VAZIA=Array.from({length:FOLHAS},()=>({x:0,y:0,z:0}));
+/** As duas camadas, de baixo para cima. */
+export const CAMADAS=[{nome:'cinza',mistura:'COLOR'},{nome:'cor',mistura:'MODULATE'}];
 /** Valores do programa. sombraDe(luz) devolve as distâncias já empacotadas. */
-export function valores({n,luzes,unidade,clima,nevoa,sombraDe}){
+export function valores({n,luzes,unidade,clima,sombraDe}){
  const u=(name,value)=>({name,value});
- const saida=[u('unit',unidade),u('tinta',clima.tint),u('tom',{x:clima.bright,y:clima.sat,z:clima.contr}),
-  u('corNevoa',ponto3(nevoa?rgb(nevoa):[0,0,0])),u('temNevoa',nevoa?1:0)];
+ const saida=[u('unit',unidade),u('tinta',clima.tint),u('tom',{x:clima.bright,y:clima.sat,z:0})];
  for(let i=0;i<n;i++){
   const l=luzes[i];
   const cone=l?.shape==='cone',rumo=(l?.rumo??0)*Math.PI/180,meio=(l?.spread??60)*Math.PI/360,borda=Math.min(Math.PI/22,meio*.5);

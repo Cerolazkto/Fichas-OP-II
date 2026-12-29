@@ -9,7 +9,8 @@ A pasta `lanterna/` é outra extensão, com manifesto próprio (`lanterna/manife
 - Quem copia é o navegador do mestre, que precisa estar na sala.
 - Só luzes postas com a extensão aberta são juntadas sozinhas. As que já estavam na cena são juntadas pelo menu do token, porque cada luz pesa no Tempest!.
 - **Noite e luzes desenhadas pela Lanterna** (ligado de fábrica): a hora do dia sai do Tempest! e passa para o painel da Lanterna, que desenha a noite e as luzes na tela de cada pessoa. O Tempest! confere até 320 trechos de parede em cada ponto da tela, dentro da placa de vídeo; `lanterna/noite.js` calcula as paredes no processador e manda só o alcance em 160 direções por luz. Clima, filtros e a edição das luzes continuam no Tempest!.
-- Limites do desenho: 16 luzes acesas por vez; "Keep inside a zone" é ignorado; formas desenhadas iluminam em círculo; durante o arraste a luz só muda de lugar ao soltar o token. Luzes marcadas para brilhar de dia e zonas com hora própria continuam sendo desenhadas pelo Tempest!, sem paredes.
+- Limites do desenho: 16 luzes acesas por vez; "Keep inside a zone" é ignorado; formas desenhadas iluminam em círculo; durante o arraste a luz só muda de lugar ao soltar o token. A opção "Day and night" das luzes é desligada, porque o Tempest! as desenharia através das paredes. Zonas com hora própria continuam no Tempest!, sem paredes.
+- A noite fica na camada `RULER`, por baixo da névoa, com misturas `COLOR` e `MODULATE`. Em `POST_PROCESS` cada efeito recebe a cena sem os outros, e os filtros do Tempest! apagavam a noite num quadrado de 100.000 unidades em volta do token.
 - Se houver gravações demais ou falhas seguidas, a cópia para sozinha até recarregar a página.
 - Personagens ganham luz primária na névoa; objetos ganham luz secundária.
 - Cor, brilho e animação são só do Tempest!; borda e tipo são só do Dynamic Fog.
